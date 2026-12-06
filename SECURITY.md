@@ -20,4 +20,4 @@ Cleartext HTTP is disabled per profile by default; enabling it sends traffic, in
 
 ## Supported versions
 
-Only the latest release receives security fixes. Check `version.properties` for the current version (currently 0.4.x).
+Only the latest release receives security fixes. The current version is defined in `version.properties` and shown at the top of the app's Settings screen.

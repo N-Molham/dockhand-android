@@ -87,6 +87,10 @@ DOCKHAND_INTEGRATION_ENV=1 \
 - Android Auto Backup is disabled so encrypted secrets never leave the device through backup.
 - Header values and tokens are never written to logs, preferences or crash reports.
 
+## Contributing
+
+See `CONTRIBUTING.md`. Docs stay current via `node scripts/check-docs.mjs`, which runs first in the `Verify` workflow and fails when the README no longer matches `version.properties` or the workflow inputs.
+
 ## License
 
 The Android port code in this repository is provided under the MIT License. It is an independent, unofficial client and is not affiliated with or endorsed by the Dockhand project.

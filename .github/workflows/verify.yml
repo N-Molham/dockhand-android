@@ -15,5 +15,8 @@ jobs:
 
       - uses: ./.github/actions/android-setup
 
+      - name: Check docs are up to date
+        run: node scripts/check-docs.mjs
+
       - name: Run tests and lint
         run: ./gradlew testDebugUnitTest lintDebug
