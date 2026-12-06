@@ -1,5 +1,8 @@
 # Dockhand iOS → Android Port: Findings, Concerns, Plan
 
+> **Status: historical research document.** The port described here is implemented; this file is kept for reference only.
+> Implemented deviations: custom headers are supported; the editor ships with syntax highlighting and line numbers; the terminal is a scrollback shell (no full VT emulation yet); per-container stats are shown only when the API exposes them.
+
 Status: research done. Lib facts verified vs official sources 2026-09-09.
 Target: Android (Kotlin/Compose) port of `garanda21/dockhand_ios` (MIT), built by deepseek-v4-pro (DeepSeek-V4-Pro-0813, thinking on, reasoning_effort high).
 

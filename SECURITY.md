@@ -20,4 +20,4 @@ Cleartext HTTP is disabled per profile by default; enabling it sends traffic, in
 
 ## Supported versions
 
-Only the latest release receives security fixes. Check `version.properties` for the current version.
+Only the latest release receives security fixes. Check `version.properties` for the current version (currently 0.4.x).

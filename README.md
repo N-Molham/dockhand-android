@@ -11,19 +11,20 @@ Unofficial Android client for self-hosted [Dockhand](https://github.com/Finsys/d
 
 ## Features
 
-- Server profile management with per-profile URL, token and custom headers.
-- Environment switching and health checks.
-- Dashboard with container, image, volume, network, stack and host stats.
-- Containers: list, filter, start, stop, restart, pause, unpause, live logs, interactive shell.
-- Stacks: list, detail, start/stop/restart/down/redeploy, compose and .env editing with validation.
-- Images: list, inspect, pull, tag, delete, prune and scan.
+- Server profiles: add, edit, duplicate, delete; per-profile URL, token, cleartext opt-in and custom headers.
+- Header breadcrumb: switch server, then environment (`Server ▾ › Environment ▾`), with health checks.
+- Dashboard with container, image, volume, network, stack and host stats; update checks with live progress and per-container batch update results.
+- Containers: searchable list, state filters, start/stop/restart/pause/unpause, live logs, interactive shell.
+- Container detail: status, restart policy, PID, live stats when the API exposes them, bind mounts/volumes, networks and port bindings, labels with clickable reverse-proxy (Traefik/dockhand.url) links.
+- Stacks: searchable list, detail with container actions, start/stop/restart/down/redeploy (job progress), compose and .env editing with YAML/`KEY=VALUE` validation, syntax highlighting and line numbers.
+- Images: list, inspect, pull with layer/byte progress, tag, delete, prune and scan.
 
 ## Releases
 
 Run the **Android Build** workflow manually (Actions tab):
 
 - `build_type`: `debug`, `release`, or `both` — always runs tests + lint.
-- `tag_and_release`: when true, creates tag `v<versionName>` at the dispatched commit and publishes a GitHub release with auto-generated changelog notes, attaching the built APK(s).
+- `tag_and_release`: when true, creates tag `v<versionName>` at the dispatched commit and publishes a GitHub release with auto-generated changelog notes, attaching the built APK(s) as `dockhand-android-{debug|release}-v<version>.apk`.
 
 Bump `version.properties` before releasing; the workflow fails if the tag already exists. Signed release APKs require the four `DOCKHAND_*` repository secrets; without them the release APK is unsigned.
 
@@ -55,8 +56,10 @@ export ANDROID_HOME=/path/to/android-sdk
 ./gradlew assembleDebug         # debug APK
 ./gradlew testDebugUnitTest     # JVM unit tests
 ./gradlew lintDebug             # Android lint
-./gradlew assembleRelease       # minified release APK (unsigned)
+./gradlew assembleRelease       # minified release APK
 ```
+
+`assembleRelease` is signed automatically when `keystore.properties` exists at the project root (or when the `DOCKHAND_KEYSTORE_*` environment variables are set); otherwise it produces an unsigned APK. Resource shrinking is on by default and can be skipped with `-Pdockhand.shrinkResources=false`.
 
 ## Integration tests
 
@@ -74,7 +77,8 @@ DOCKHAND_INTEGRATION_ENV=1 \
 - `api/`: models, tolerant JSON decoding, OkHttp service, SSE log parser, WebSocket shell protocol, error mapping.
 - `data/`: DataStore preferences, Keystore-backed secret store, server profiles.
 - `app/`: AppViewModel with profile, environment and scope state.
-- `ui/`: Compose app shell, environment header, feature screens, formatting helpers.
+- `ui/`: Compose app shell, breadcrumb header, feature screens, formatting helpers, syntax highlighting (`CodeHighlighting`), reverse-proxy link resolution (`TraefikUrlResolver`).
+- `docs/`: historical port analysis and design notes.
 
 ## Security notes
 
