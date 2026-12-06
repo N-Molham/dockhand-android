@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,10 +32,10 @@ import pro.dockhand.mobile.ui.screens.SettingsScreen
 import pro.dockhand.mobile.ui.screens.StacksScreen
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
-    DASHBOARD("Dashboard", Icons.Default.Home),
-    CONTAINERS("Containers", Icons.AutoMirrored.Filled.List),
-    STACKS("Stacks", Icons.Default.Menu),
-    IMAGES("Images", Icons.Default.Star)
+    DASHBOARD("Dashboard", Icons.Rounded.Home),
+    CONTAINERS("Containers", Icons.AutoMirrored.Rounded.List),
+    STACKS("Stacks", Icons.Rounded.Layers),
+    IMAGES("Images", Icons.Rounded.Star)
 }
 
 @Composable

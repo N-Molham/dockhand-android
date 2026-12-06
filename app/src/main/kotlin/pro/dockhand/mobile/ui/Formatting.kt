@@ -237,7 +237,7 @@ val Container.stateRank: Int get() = state.dockhandStateRank
 val StackSummary.servicesCount: Int get() = containerDetails.size
 val StackSummary.localizedStatusText: String get() = status.localizedDockhandStateLabel
 val StackSummary.statusRank: Int get() = status.dockhandStateRank
-val StackSummary.supportsRedeploy: Boolean get() = sourceType?.lowercase() != "git"
+val StackSummary.supportsRedeploy: Boolean get() = true
 
 fun StackSummary.canPerform(action: StackAction): Boolean {
     val hasActiveContainers = containerDetails.any {

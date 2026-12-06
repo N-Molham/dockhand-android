@@ -87,6 +87,8 @@ private class DashboardScreenStore {
     var pendingUpdates by mutableStateOf<List<PendingContainerUpdate>>(emptyList())
     var isCheckingUpdates by mutableStateOf(false)
     var isUpdatingContainers by mutableStateOf(false)
+    var isLoadingUpdates by mutableStateOf(false)
+    var hasCompletedCheck by mutableStateOf(false)
     var updateCheckProgress by mutableStateOf<Float?>(null)
     var updateCheckChecked by mutableStateOf<Int?>(null)
     var updateCheckTotal by mutableStateOf<Int?>(null)
@@ -136,6 +138,7 @@ private class DashboardScreenStore {
     }
 
     private suspend fun loadUpdates(service: DockhandApi, environmentId: Int) {
+        isLoadingUpdates = true
         try {
             coroutineScope {
                 val updates = async { service.fetchPendingContainerUpdates(environmentId) }
@@ -147,6 +150,8 @@ private class DashboardScreenStore {
         } catch (updatesError: Throwable) {
             if (updatesError is CancellationException) throw updatesError
             error = updatesError.dockhandUserFacingMessage
+        } finally {
+            isLoadingUpdates = false
         }
     }
 
@@ -167,6 +172,7 @@ private class DashboardScreenStore {
             updateCheckProgress = 1f
             updateCheckChecked = result.total
             updateCheckTotal = result.total
+            hasCompletedCheck = true
             operationMessage = "${result.updatesFound} updates found after checking ${result.total} containers"
             loadUpdates(service, environmentId)
         } catch (checkError: Throwable) {
@@ -220,6 +226,8 @@ private class DashboardScreenStore {
         error = null
         try {
             val response = service.updateContainers(updates.map { it.containerID }, environmentId)
+            val updatedIds = updates.map { it.containerID }.toSet()
+            pendingUpdates = pendingUpdates.filterNot { it.containerID in updatedIds }
             updateResults = response.results
             operationMessage = if (response.summary.failed > 0) {
                 "${response.summary.success} updated, ${response.summary.failed} failed"
@@ -290,6 +298,10 @@ private class DashboardScreenStore {
         eventTotal = 0
         operationMessage = null
         updateCheckProgress = null
+        updateCheckChecked = null
+        updateCheckTotal = null
+        updateResults = emptyList()
+        hasCompletedCheck = false
     }
 }
 
@@ -839,8 +851,14 @@ private fun PendingUpdatesCard(
                     }
                 }
             }
-            if (store.pendingUpdates.isEmpty() && !store.isCheckingUpdates) {
-                SecondaryText("No pending updates")
+            if (store.pendingUpdates.isEmpty() && !store.isCheckingUpdates && !store.isLoadingUpdates) {
+                SecondaryText(
+                    if (store.hasCompletedCheck) {
+                        "No updates found in the last check"
+                    } else {
+                        "Pending updates not loaded yet. Use Check for updates."
+                    }
+                )
             }
             store.pendingUpdates.forEach { update ->
                 Column(

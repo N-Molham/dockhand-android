@@ -16,8 +16,9 @@ Unofficial Android client for self-hosted [Dockhand](https://github.com/Finsys/d
 - Dashboard with container, image, volume, network, stack and host stats; update checks with live progress and per-container batch update results.
 - Containers: searchable list, state filters, start/stop/restart/pause/unpause, live logs, interactive shell.
 - Container detail: status, restart policy, PID, live stats when the API exposes them, bind mounts/volumes, networks and port bindings, labels with clickable reverse-proxy (Traefik/dockhand.url) links.
-- Stacks: searchable list, detail with container actions, start/stop/restart/down/redeploy (job progress), compose and .env editing with YAML/`KEY=VALUE` validation, syntax highlighting and line numbers.
+- Stacks: searchable list, detail with container actions, start/stop/restart/down/redeploy (job progress, including Git stacks), compose and .env editing with YAML/`KEY=VALUE` validation, syntax highlighting and line numbers.
 - Images: list, inspect, pull with layer/byte progress, tag, delete, prune and scan.
+- Settings: about section with version, source, docs and feedback links.
 
 ## Releases
 

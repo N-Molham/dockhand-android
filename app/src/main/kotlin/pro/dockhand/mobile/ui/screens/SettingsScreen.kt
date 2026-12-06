@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -187,6 +188,39 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
         }
         statusMessage?.let { message ->
             StatusCard(message = message, isError = false)
+        }
+
+        AboutCard()
+    }
+}
+
+@Composable
+private fun AboutCard() {
+    val uriHandler = LocalUriHandler.current
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("About", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Dockhand Android v${pro.dockhand.mobile.BuildConfig.VERSION_NAME} (${pro.dockhand.mobile.BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Independent, unofficial client. Not affiliated with the Dockhand project.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { uriHandler.openUri("https://github.com/N-Molham/dockhand-android") }) {
+                    Text("Source")
+                }
+                TextButton(onClick = { uriHandler.openUri("https://dockhand.pro/manual") }) {
+                    Text("Docs")
+                }
+                TextButton(onClick = { uriHandler.openUri("https://github.com/N-Molham/dockhand-android/issues") }) {
+                    Text("Feedback")
+                }
+            }
         }
     }
 }

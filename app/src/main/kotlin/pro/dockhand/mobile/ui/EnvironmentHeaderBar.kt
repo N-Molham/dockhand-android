@@ -8,9 +8,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pro.dockhand.mobile.app.AppUiState
@@ -82,10 +84,10 @@ fun EnvironmentHeaderBar(
                 )
             }
             IconButton(onClick = onRefresh) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
             }
             IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings")
+                Icon(Icons.Rounded.Settings, contentDescription = "Settings")
             }
         }
         state.environmentError?.let { error ->
@@ -115,7 +117,7 @@ private fun ServerSelector(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
             profiles.forEach { item ->
@@ -128,7 +130,13 @@ private fun ServerSelector(
                         )
                     },
                     trailingIcon = if (item.id == profile?.id) {
-                        { Text("Active", style = MaterialTheme.typography.labelSmall) }
+                        {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Active server",
+                                tint = Color(0xFF2E7D32)
+                            )
+                        }
                     } else {
                         null
                     },
@@ -157,12 +165,23 @@ private fun EnvironmentSelector(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
             environments.forEach { item ->
                 DropdownMenuItem(
                     text = { Text(item.name) },
+                    trailingIcon = if (item.id == environment?.id) {
+                        {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Active environment",
+                                tint = Color(0xFF2E7D32)
+                            )
+                        }
+                    } else {
+                        null
+                    },
                     onClick = {
                         onSelect(item.id)
                         onExpandedChange(false)
