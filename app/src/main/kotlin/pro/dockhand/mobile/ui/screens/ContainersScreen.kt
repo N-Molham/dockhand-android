@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +79,7 @@ fun ContainersScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var shellContainer by remember { mutableStateOf<Container?>(null) }
     var detailContainer by remember { mutableStateOf<Container?>(null) }
     var selectedFilter by remember { mutableStateOf<ContainerListFilter>(ContainerListFilter.All) }
+    var searchQuery by remember { mutableStateOf("") }
     var pendingAction by remember { mutableStateOf<PendingContainerAction?>(null) }
 
     BackHandler(
@@ -141,9 +144,15 @@ fun ContainersScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         snackbarHostState.showSnackbar(message)
     }
 
-    val visibleContainers = remember(store.containers, selectedFilter) {
+    val visibleContainers = remember(store.containers, selectedFilter, searchQuery) {
+        val query = searchQuery.trim()
         store.containers
             .filter { selectedFilter.matches(it) }
+            .filter {
+                query.isEmpty() ||
+                    it.name.contains(query, ignoreCase = true) ||
+                    it.image.contains(query, ignoreCase = true)
+            }
             .sortedWith(
                 compareBy<Container> { it.stateRank }
                     .thenBy { it.name.lowercase(Locale.US) }
@@ -152,6 +161,17 @@ fun ContainersScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                placeholder = { Text("Search containers") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -58,6 +58,9 @@ fun DockhandApp(viewModel: AppViewModel) {
         topBar = {
             EnvironmentHeaderBar(
                 state = state,
+                onSelectProfile = { profileId ->
+                    viewModel.selectServerProfileInScope(profileId, forceEnvironmentReset = true)
+                },
                 onSelectEnvironment = { environmentId ->
                     viewModel.selectEnvironmentInScope(environmentId)
                 },

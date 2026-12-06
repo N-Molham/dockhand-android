@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -173,6 +174,7 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
                 },
                 onAddServer = { editorTarget = ProfileEditorTarget.Create },
                 onEditProfile = { profileId -> editorTarget = ProfileEditorTarget.Edit(profileId) },
+                onDuplicateProfile = { profileId -> viewModel.duplicateServerProfileInScope(profileId) },
                 onDeleteProfile = { profileId ->
                     viewModel.deleteServerProfileInScope(profileId)
                     statusMessage = "Server deleted"
@@ -348,6 +350,7 @@ private fun ServerLibraryCard(
     onSelectProfile: (String) -> Unit,
     onAddServer: () -> Unit,
     onEditProfile: (String) -> Unit,
+    onDuplicateProfile: (String) -> Unit,
     onDeleteProfile: (String) -> Unit
 ) {
     val environmentName = (state.environments.firstOrNull { it.id == state.selectedEnvironmentId }
@@ -380,6 +383,7 @@ private fun ServerLibraryCard(
                     canDelete = state.serverProfiles.size > 1 || !isActive,
                     onSelect = { if (!isActive) onSelectProfile(profile.id) },
                     onEdit = { onEditProfile(profile.id) },
+                    onDuplicate = { onDuplicateProfile(profile.id) },
                     onDelete = { onDeleteProfile(profile.id) }
                 )
             }
@@ -395,9 +399,11 @@ private fun ServerProfileRow(
     canDelete: Boolean,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     onDelete: () -> Unit
 ) {
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier
@@ -444,11 +450,34 @@ private fun ServerProfileRow(
                     )
                 }
             }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit ${profile.name}")
-            }
-            IconButton(onClick = { showDeleteConfirmation = true }, enabled = canDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete ${profile.name}")
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Server actions")
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Edit") },
+                        onClick = {
+                            menuExpanded = false
+                            onEdit()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Duplicate") },
+                        onClick = {
+                            menuExpanded = false
+                            onDuplicate()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete") },
+                        enabled = canDelete,
+                        onClick = {
+                            menuExpanded = false
+                            showDeleteConfirmation = true
+                        }
+                    )
+                }
             }
         }
     }

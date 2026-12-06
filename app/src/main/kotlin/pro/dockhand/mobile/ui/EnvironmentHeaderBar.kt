@@ -1,11 +1,12 @@
 package pro.dockhand.mobile.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Refresh
@@ -28,10 +29,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pro.dockhand.mobile.app.AppUiState
 import pro.dockhand.mobile.api.Environment
+import pro.dockhand.mobile.data.ServerProfile
 
 @Composable
 fun EnvironmentHeaderBar(
     state: AppUiState,
+    onSelectProfile: (String) -> Unit,
     onSelectEnvironment: (Int) -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -40,13 +43,9 @@ fun EnvironmentHeaderBar(
     var environmentMenuExpanded by remember { mutableStateOf(false) }
     var profileMenuExpanded by remember { mutableStateOf(false) }
 
-    val profileName = state.serverProfiles
-        .firstOrNull { it.id == state.selectedProfileId }
-        ?.name
-        ?: state.serverProfiles.firstOrNull()?.name
-        ?: "No server"
-    val environment = state.environments
-        .firstOrNull { it.id == state.selectedEnvironmentId }
+    val profile = state.serverProfiles.firstOrNull { it.id == state.selectedProfileId }
+        ?: state.serverProfiles.firstOrNull()
+    val environment = state.environments.firstOrNull { it.id == state.selectedEnvironmentId }
         ?: state.environments.firstOrNull()
 
     Column(
@@ -56,12 +55,23 @@ fun EnvironmentHeaderBar(
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ServerSelector(
+                    profile = profile,
+                    profiles = state.serverProfiles,
+                    expanded = profileMenuExpanded,
+                    onExpandedChange = { profileMenuExpanded = it },
+                    onSelect = onSelectProfile
+                )
                 Text(
-                    text = profileName,
+                    text = "›",
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 EnvironmentSelector(
                     environment = environment,
@@ -85,6 +95,49 @@ fun EnvironmentHeaderBar(
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 4.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun ServerSelector(
+    profile: ServerProfile?,
+    profiles: List<ServerProfile>,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelect: (String) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { onExpandedChange(true) }) {
+            Text(
+                text = profile?.name ?: "No server",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            profiles.forEach { item ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = item.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    trailingIcon = if (item.id == profile?.id) {
+                        { Text("Active", style = MaterialTheme.typography.labelSmall) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onSelect(item.id)
+                        onExpandedChange(false)
+                    }
+                )
+            }
         }
     }
 }

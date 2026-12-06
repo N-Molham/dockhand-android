@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -41,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -272,6 +274,11 @@ private class StacksScreenStore {
         redeployError = null
     }
 
+    fun clearRedeployState() {
+        if (isRedeploying) return
+        resetRedeployProgress()
+    }
+
     suspend fun deleteStack(
         stack: StackSummary,
         viewModel: AppViewModel,
@@ -488,7 +495,7 @@ fun StacksScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val scope = remember(selectedStackName) { viewModel.connectionScope }
     val isCurrentScope = viewModel.isCurrentScope(scope)
 
-    LaunchedEffect(selectedStackName, scope) {
+    LaunchedEffect(selectedStackName, scope, appState.dashboardRefreshRevision) {
         val name = selectedStackName ?: return@LaunchedEffect
         store.loadDocument(viewModel, name, environmentId)
     }
@@ -555,6 +562,7 @@ private fun StackList(
     modifier: Modifier = Modifier
 ) {
     var stateFilter by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     val availableStates = remember(store.stacks) {
         store.stacks
             .map { it.status.normalizedDockhandState }
@@ -562,7 +570,8 @@ private fun StackList(
             .sortedWith(compareBy({ state: String -> state.dockhandStateRank }, { state: String -> state }))
     }
     val filtered = store.stacks.filter { stack ->
-        stateFilter == null || stack.status.normalizedDockhandState == stateFilter
+        (stateFilter == null || stack.status.normalizedDockhandState == stateFilter) &&
+            (searchQuery.isBlank() || stack.name.contains(searchQuery.trim(), ignoreCase = true))
     }
 
     Column(
@@ -573,6 +582,15 @@ private fun StackList(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         store.error?.let { message -> StackErrorCard(message) }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search stacks") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            singleLine = true
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -833,9 +851,13 @@ private fun StackDetail(
                             forceRecreate = forceRecreateOption
                         )
                     )
+                    store.load(viewModel, environmentId)
                 }
             },
-            onDismiss = { showRedeployDialog = false }
+            onDismiss = {
+                store.clearRedeployState()
+                showRedeployDialog = false
+            }
         )
     }
 }

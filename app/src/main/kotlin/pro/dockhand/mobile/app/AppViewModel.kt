@@ -334,6 +334,26 @@ class AppViewModel(
         scope.launch { deleteServerProfile(profileId) }
     }
 
+    suspend fun duplicateServerProfile(profileId: String) {
+        initializeIfNeeded()
+        val source = _state.value.serverProfiles.firstOrNull { it.id == profileId } ?: return
+        val newId = UUID.randomUUID().toString()
+        val copy = source.copy(id = newId, name = "${source.name} copy")
+        val profiles = (_state.value.serverProfiles + copy)
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        _state.update { it.copy(serverProfiles = profiles) }
+        preferences.saveProfiles(profiles)
+        secureStore.writeToken(newId, secureStore.readToken(profileId))
+        secureStore.writeCustomHeaders(newId, secureStore.readCustomHeaders(profileId))
+        preferences.loadSelectedEnvironmentId(profileId)?.let { environmentId ->
+            preferences.setSelectedEnvironmentId(newId, environmentId)
+        }
+    }
+
+    fun duplicateServerProfileInScope(profileId: String) {
+        scope.launch { duplicateServerProfile(profileId) }
+    }
+
     fun refreshEnvironmentsInScope() {
         scope.launch { refreshEnvironments() }
     }

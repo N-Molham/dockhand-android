@@ -201,6 +201,25 @@ class AppViewModelTest {
     }
 
     @Test
+    fun duplicateServerProfileCopiesSecretsAndEnvironment() = runTest {
+        seedProfile()
+        secureStore.writeToken("profile-1", "secret-token")
+        secureStore.writeCustomHeaders("profile-1", mapOf("X-Gateway" to "abc"))
+        preferences.setSelectedEnvironmentId("profile-1", 2)
+        val viewModel = createViewModel(this)
+        waitUntilCondition { viewModel.state.value.serverProfiles.isNotEmpty() }
+
+        viewModel.duplicateServerProfile("profile-1")
+
+        val copy = viewModel.state.value.serverProfiles.first { it.id != "profile-1" }
+        assertEquals("Test copy", copy.name)
+        assertEquals(preferences.loadProfiles().first { it.id == "profile-1" }.baseUrl, copy.baseUrl)
+        assertEquals("secret-token", secureStore.readToken(copy.id))
+        assertEquals(mapOf("X-Gateway" to "abc"), secureStore.readCustomHeaders(copy.id))
+        assertEquals(2, preferences.storedEnvironmentId(copy.id))
+    }
+
+    @Test
     fun healthFailureSetsUserFacingError() = runTest {
         seedProfile()
         server.enqueue(MockResponse.Builder().code(500).body("""{"error":"boom"}""").build())
