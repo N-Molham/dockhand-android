@@ -13,3 +13,6 @@ captures/
 keystore.properties
 keystore/
 *.base64
+
+core.*
+hs_err_pid*.log

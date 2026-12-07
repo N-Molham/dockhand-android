@@ -2,6 +2,14 @@
 
 Unofficial Android client for self-hosted [Dockhand](https://github.com/Finsys/dockhand) servers. Community port of the open-source iOS client [garanda21/dockhand_ios](https://github.com/garanda21/dockhand_ios) (MIT).
 
+## Screenshots
+
+| Dashboard | Containers | Stacks | Images |
+| --- | --- | --- | --- |
+| ![Dashboard](docs/screenshots/01-dashboard.png) | ![Containers](docs/screenshots/02-containers.png) | ![Stacks](docs/screenshots/03-stacks.png) | ![Images](docs/screenshots/04-images.png) |
+
+Rendered from the real Compose UI by `ScreenshotTest` (Robolectric native graphics) with fixture data.
+
 ## Objectives
 
 1. Performance: native Jetpack Compose, no webview, connection pooling, no blocking I/O on the main thread.
