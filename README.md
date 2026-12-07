@@ -25,7 +25,7 @@ Unofficial Android client for self-hosted [Dockhand](https://github.com/Finsys/d
 Run the **Android Build** workflow manually (Actions tab):
 
 - `build_type`: `debug`, `release`, or `both` — always runs tests + lint.
-- `tag_and_release`: when true, creates tag `v<versionName>` at the dispatched commit and publishes a GitHub release with auto-generated changelog notes, attaching the built APK(s) as `dockhand-android-{debug|release}-v<version>.apk`.
+- `tag_and_release`: when true, creates tag `v<versionName>` at the dispatched commit and publishes a GitHub release. The release body is a changelog grouped from conventional commits since the previous tag (Features, Fixes, Performance, Refactoring, Documentation, CI, Maintenance) with a full-compare link, and the built APK(s) are attached as `dockhand-android-{debug|release}-v<version>.apk`.
 
 Bump `version.properties` before releasing; the workflow fails if the tag already exists. Signed release APKs require the four `DOCKHAND_*` repository secrets; without them the release APK is unsigned.
 

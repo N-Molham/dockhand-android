@@ -129,8 +129,38 @@ jobs:
             kind="${kind#app-}"
             cp "$f" "dockhand-android-$kind-v$VERSION.apk"
           done
-          ls -la dockhand-android-*.apk
+
+          PREV="$(git describe --tags --abbrev=0 --match 'v*' "${GITHUB_SHA}^" 2>/dev/null || true)"
+          if [ -n "$PREV" ]; then
+            RANGE="$PREV..HEAD"
+          else
+            RANGE="HEAD"
+          fi
+
+          {
+            for section in "feat:Features" "fix:Fixes" "perf:Performance" "refactor:Refactoring" "docs:Documentation" "ci:CI" "chore:Maintenance"; do
+              prefix="${section%%:*}"
+              title="${section#*:}"
+              lines="$(git log "$RANGE" --pretty=format:'- %s' | grep -E "^- ${prefix}(\(|:|!)" || true)"
+              if [ -n "$lines" ]; then
+                echo "### $title"
+                echo "$lines"
+                echo
+              fi
+            done
+            others="$(git log "$RANGE" --pretty=format:'- %s' | grep -vE '^- (feat|fix|perf|refactor|docs|ci|chore)(\(|:|!)' || true)"
+            if [ -n "$others" ]; then
+              echo "### Other"
+              echo "$others"
+              echo
+            fi
+            if [ -n "$PREV" ]; then
+              echo "**Full changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${PREV}...v$VERSION"
+            fi
+          } > changelog.md
+
+          ls -la changelog.md dockhand-android-*.apk
           gh release create "v$VERSION" dockhand-android-*.apk \
             --title "Dockhand Android v$VERSION" \
-            --generate-notes \
+            --notes-file changelog.md \
             --target "$GITHUB_SHA"
