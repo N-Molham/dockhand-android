@@ -12,13 +12,14 @@ Unofficial Android client for self-hosted [Dockhand](https://github.com/Finsys/d
 ## Features
 
 - Server profiles: add, edit, duplicate, delete; per-profile URL, token, cleartext opt-in and custom headers.
-- Header breadcrumb: switch server, then environment (`Server ▾ › Environment ▾`), with health checks.
+- Header breadcrumb: switch server, then environment (`Server ▾ › Environment ▾`), with health checks, a loading indicator while environments refresh and green checks on the active server and environment.
+- Adaptive layout: bottom navigation on compact phones, a labelled left navigation rail on tablets, foldables and wide windows; the header fits both pickers inline when space allows and content stays within a readable width.
+- Settings: appearance toggle for the header server picker, about section with version, source, docs and feedback links.
 - Dashboard with container, image, volume, network, stack and host stats; update checks with live progress and per-container batch update results.
 - Containers: searchable list, state filters, start/stop/restart/pause/unpause, live logs, interactive shell.
 - Container detail: status, restart policy, PID, live stats when the API exposes them, bind mounts/volumes, networks and port bindings, labels with clickable reverse-proxy (Traefik/dockhand.url) links.
 - Stacks: searchable list, detail with container actions, start/stop/restart/down/redeploy (job progress, including Git stacks), compose and .env editing with YAML/`KEY=VALUE` validation, syntax highlighting and line numbers.
 - Images: list, inspect, pull with layer/byte progress, tag, delete, prune and scan.
-- Settings: about section with version, source, docs and feedback links.
 
 ## Releases
 
@@ -78,7 +79,7 @@ DOCKHAND_INTEGRATION_ENV=1 \
 - `api/`: models, tolerant JSON decoding, OkHttp service, SSE log parser, WebSocket shell protocol, error mapping.
 - `data/`: DataStore preferences, Keystore-backed secret store, server profiles.
 - `app/`: AppViewModel with profile, environment and scope state.
-- `ui/`: Compose app shell, breadcrumb header, feature screens, formatting helpers, syntax highlighting (`CodeHighlighting`), reverse-proxy link resolution (`TraefikUrlResolver`).
+- `ui/`: Compose app shell (width-based bottom bar or NavigationRail plus header layout modes), breadcrumb header, feature screens, formatting helpers, syntax highlighting (`CodeHighlighting`), reverse-proxy link resolution (`TraefikUrlResolver`).
 - `docs/`: historical port analysis and design notes.
 
 ## Security notes

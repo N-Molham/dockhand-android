@@ -177,6 +177,11 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        AppearanceCard(
+            showServerPickerInHeader = state.showServerPickerInHeader,
+            onShowServerPickerInHeaderChange = { viewModel.setShowServerPickerInHeaderInScope(it) }
+        )
+
         ActiveServerCard(
             viewModel = viewModel,
             state = state,
@@ -219,6 +224,35 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
         }
 
         AboutCard()
+    }
+}
+
+@Composable
+private fun AppearanceCard(
+    showServerPickerInHeader: Boolean,
+    onShowServerPickerInHeaderChange: (Boolean) -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text("Show server picker in header", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "When off, the header only offers the environment picker and shows the active server name as text.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = showServerPickerInHeader,
+                    onCheckedChange = onShowServerPickerInHeaderChange
+                )
+            }
+        }
     }
 }
 

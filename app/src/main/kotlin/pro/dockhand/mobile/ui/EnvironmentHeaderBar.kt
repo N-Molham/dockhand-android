@@ -1,11 +1,12 @@
 package pro.dockhand.mobile.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -16,6 +17,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,13 +31,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import pro.dockhand.mobile.app.AppUiState
 import pro.dockhand.mobile.api.Environment
+import pro.dockhand.mobile.app.AppUiState
 import pro.dockhand.mobile.data.ServerProfile
 
 @Composable
 fun EnvironmentHeaderBar(
     state: AppUiState,
+    layoutMode: HeaderLayoutMode,
     onSelectProfile: (String) -> Unit,
     onSelectEnvironment: (Int) -> Unit,
     onRefresh: () -> Unit,
@@ -57,31 +60,62 @@ fun EnvironmentHeaderBar(
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ServerSelector(
-                    profile = profile,
-                    profiles = state.serverProfiles,
-                    expanded = profileMenuExpanded,
-                    onExpandedChange = { profileMenuExpanded = it },
-                    onSelect = onSelectProfile
-                )
-                Text(
-                    text = "›",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                EnvironmentSelector(
-                    environment = environment,
-                    environments = state.environments,
-                    expanded = environmentMenuExpanded,
-                    onExpandedChange = { environmentMenuExpanded = it },
-                    onSelect = onSelectEnvironment
-                )
+            if (layoutMode == HeaderLayoutMode.INLINE) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (state.showServerPickerInHeader) {
+                        ServerSelector(
+                            profile = profile,
+                            profiles = state.serverProfiles,
+                            expanded = profileMenuExpanded,
+                            onExpandedChange = { profileMenuExpanded = it },
+                            onSelect = onSelectProfile,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    } else {
+                        ServerNameLabel(profile = profile, modifier = Modifier.weight(1f))
+                    }
+                    BreadcrumbSeparator()
+                    EnvironmentSelector(
+                        environment = environment,
+                        environments = state.environments,
+                        isLoading = state.isLoadingEnvironments,
+                        expanded = environmentMenuExpanded,
+                        onExpandedChange = { environmentMenuExpanded = it },
+                        onSelect = onSelectEnvironment,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (state.showServerPickerInHeader) {
+                        ServerSelector(
+                            profile = profile,
+                            profiles = state.serverProfiles,
+                            expanded = profileMenuExpanded,
+                            onExpandedChange = { profileMenuExpanded = it },
+                            onSelect = onSelectProfile
+                        )
+                    } else {
+                        ServerNameLabel(profile = profile)
+                    }
+                    BreadcrumbSeparator()
+                    EnvironmentSelector(
+                        environment = environment,
+                        environments = state.environments,
+                        isLoading = state.isLoadingEnvironments,
+                        expanded = environmentMenuExpanded,
+                        onExpandedChange = { environmentMenuExpanded = it },
+                        onSelect = onSelectEnvironment
+                    )
+                }
             }
             IconButton(onClick = onRefresh) {
                 Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
@@ -89,6 +123,14 @@ fun EnvironmentHeaderBar(
             IconButton(onClick = onOpenSettings) {
                 Icon(Icons.Rounded.Settings, contentDescription = "Settings")
             }
+        }
+        if (state.isLoadingEnvironments) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+                    .height(2.dp)
+            )
         }
         state.environmentError?.let { error ->
             Text(
@@ -102,14 +144,39 @@ fun EnvironmentHeaderBar(
 }
 
 @Composable
+private fun BreadcrumbSeparator() {
+    Text(
+        text = "›",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+/** Plain server name shown when the header server picker is turned off in Settings. */
+@Composable
+private fun ServerNameLabel(
+    profile: ServerProfile?,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = profile?.name ?: "No server",
+        style = MaterialTheme.typography.titleMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
 private fun ServerSelector(
     profile: ServerProfile?,
     profiles: List<ServerProfile>,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { onExpandedChange(true) }) {
             Text(
                 text = profile?.name ?: "No server",
@@ -154,14 +221,20 @@ private fun ServerSelector(
 private fun EnvironmentSelector(
     environment: Environment?,
     environments: List<Environment>,
+    isLoading: Boolean,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onExpandedChange(true) }) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            onClick = { onExpandedChange(true) },
+            enabled = environments.isNotEmpty()
+        ) {
             Text(
-                text = environment?.name ?: "No environment",
+                text = environment?.name
+                    ?: if (isLoading) "Loading environments…" else "No environment",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

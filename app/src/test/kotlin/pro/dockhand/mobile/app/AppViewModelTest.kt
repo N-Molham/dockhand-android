@@ -279,6 +279,32 @@ class AppViewModelTest {
     }
 
     @Test
+    fun headerServerPickerPreferenceDefaultsToEnabledAndPersists() = runTest {
+        val repository = InMemoryPreferencesRepository()
+
+        assertTrue(repository.loadShowServerPickerInHeader())
+        assertTrue(repository.showServerPickerInHeader.first())
+
+        repository.setShowServerPickerInHeader(false)
+
+        assertFalse(repository.loadShowServerPickerInHeader())
+        assertFalse(repository.showServerPickerInHeader.first())
+    }
+
+    @Test
+    fun viewModelLoadsAndPersistsHeaderServerPickerPreference() = runTest {
+        preferences.setShowServerPickerInHeader(false)
+        val viewModel = createViewModel(this)
+
+        waitUntilCondition { !viewModel.state.value.showServerPickerInHeader }
+
+        viewModel.setShowServerPickerInHeader(true)
+
+        assertTrue(viewModel.state.value.showServerPickerInHeader)
+        assertTrue(preferences.loadShowServerPickerInHeader())
+    }
+
+    @Test
     fun serviceUsesStoredTokenAndHeaders() = runTest {
         seedProfile()
         secureStore.writeToken("profile-1", "stored-token")
@@ -310,6 +336,7 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     private val profilesFlow = MutableStateFlow<List<ServerProfile>>(emptyList())
     private val selectedProfileFlow = MutableStateFlow<String?>(null)
     private val autoRefreshFlow = MutableStateFlow(true)
+    private val showServerPickerFlow = MutableStateFlow(true)
     private val environmentIds = mutableMapOf<String, Int>()
     private val snapshots = mutableMapOf<String, String>()
     private val hostSnapshots = mutableMapOf<String, String>()
@@ -320,6 +347,7 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     override val serverProfiles: Flow<List<ServerProfile>> = profilesFlow
     override val selectedProfileId: Flow<String?> = selectedProfileFlow
     override val dashboardAutoRefresh: Flow<Boolean> = autoRefreshFlow
+    override val showServerPickerInHeader: Flow<Boolean> = showServerPickerFlow
 
     override suspend fun loadProfiles(): List<ServerProfile> = profilesFlow.value
     override suspend fun saveProfiles(profiles: List<ServerProfile>) {
@@ -364,6 +392,10 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     override suspend fun loadDashboardAutoRefresh(): Boolean = autoRefreshFlow.value
     override suspend fun setDashboardAutoRefresh(enabled: Boolean) {
         autoRefreshFlow.value = enabled
+    }
+    override suspend fun loadShowServerPickerInHeader(): Boolean = showServerPickerFlow.value
+    override suspend fun setShowServerPickerInHeader(enabled: Boolean) {
+        showServerPickerFlow.value = enabled
     }
     override suspend fun loadShellPreference(key: String): String? = shellPreferences[key]
     override suspend fun setShellPreference(key: String, value: String) {

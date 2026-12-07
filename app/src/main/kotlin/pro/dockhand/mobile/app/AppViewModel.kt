@@ -39,7 +39,8 @@ data class AppUiState(
     val environmentError: String? = null,
     val lastHealthStatus: String? = null,
     val dashboardRefreshRevision: Int = 0,
-    val dashboardAutoRefresh: Boolean = true
+    val dashboardAutoRefresh: Boolean = true,
+    val showServerPickerInHeader: Boolean = true
 )
 
 class AppViewModel(
@@ -319,6 +320,15 @@ class AppViewModel(
         scope.launch { setDashboardAutoRefresh(enabled) }
     }
 
+    suspend fun setShowServerPickerInHeader(enabled: Boolean) {
+        _state.update { it.copy(showServerPickerInHeader = enabled) }
+        preferences.setShowServerPickerInHeader(enabled)
+    }
+
+    fun setShowServerPickerInHeaderInScope(enabled: Boolean) {
+        scope.launch { setShowServerPickerInHeader(enabled) }
+    }
+
     suspend fun cachedDashboardSnapshot(
         profileId: String?,
         environmentId: Int
@@ -435,13 +445,15 @@ class AppViewModel(
         customHeaders = resolvedProfileId?.let { secureStore.readCustomHeaders(it) }.orEmpty()
         val storedEnvironmentId = resolvedProfileId?.let { preferences.loadSelectedEnvironmentId(it) }
         val storedAutoRefresh = preferences.loadDashboardAutoRefresh()
+        val storedShowServerPicker = preferences.loadShowServerPickerInHeader()
 
         _state.update {
             it.copy(
                 serverProfiles = profiles,
                 selectedProfileId = resolvedProfileId,
                 selectedEnvironmentId = storedEnvironmentId,
-                dashboardAutoRefresh = storedAutoRefresh
+                dashboardAutoRefresh = storedAutoRefresh,
+                showServerPickerInHeader = storedShowServerPicker
             )
         }
     }
