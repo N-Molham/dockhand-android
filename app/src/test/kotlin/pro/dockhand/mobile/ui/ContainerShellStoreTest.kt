@@ -12,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pro.dockhand.mobile.api.ChangelogEntry
 import pro.dockhand.mobile.api.Container
 import pro.dockhand.mobile.api.ContainerActivitySnapshot
 import pro.dockhand.mobile.api.ContainerBatchUpdateJobSnapshot
@@ -401,6 +402,10 @@ private class FakeDockhandApi(
     override suspend fun fetchDashboardStats(environmentID: Int): DashboardEnvironmentSnapshot = fail()
 
     override suspend fun fetchDashboardHost(environmentID: Int): DashboardHostSnapshot = fail()
+
+    override suspend fun fetchServerVersion(environmentID: Int): String? = fail()
+
+    override suspend fun fetchChangelog(environmentID: Int): List<ChangelogEntry> = fail()
 
     override suspend fun fetchPendingContainerUpdates(environmentID: Int): List<PendingContainerUpdate> = fail()
 

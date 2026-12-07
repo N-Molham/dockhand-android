@@ -14,9 +14,13 @@ import pro.dockhand.mobile.api.DockhandConnectionStage
 import pro.dockhand.mobile.api.DockhandConnectionStageException
 import pro.dockhand.mobile.api.DockhandServerAddress
 import pro.dockhand.mobile.api.DockhandService
+import pro.dockhand.mobile.api.DashboardEnvironmentSnapshot
+import pro.dockhand.mobile.api.DashboardHostSnapshot
 import pro.dockhand.mobile.api.Environment
 import pro.dockhand.mobile.api.dockhandUserFacingMessage
 import pro.dockhand.mobile.api.isDockhandCancellation
+import pro.dockhand.mobile.data.CachedDashboardSnapshot
+import pro.dockhand.mobile.data.DashboardSnapshotCache
 import pro.dockhand.mobile.data.PreferencesRepository
 import pro.dockhand.mobile.data.SecureStore
 import pro.dockhand.mobile.data.ServerProfile
@@ -34,7 +38,8 @@ data class AppUiState(
     val isLoadingEnvironments: Boolean = false,
     val environmentError: String? = null,
     val lastHealthStatus: String? = null,
-    val dashboardRefreshRevision: Int = 0
+    val dashboardRefreshRevision: Int = 0,
+    val dashboardAutoRefresh: Boolean = true
 )
 
 class AppViewModel(
@@ -305,6 +310,51 @@ class AppViewModel(
         _state.update { it.copy(dashboardRefreshRevision = it.dashboardRefreshRevision + 1) }
     }
 
+    suspend fun setDashboardAutoRefresh(enabled: Boolean) {
+        _state.update { it.copy(dashboardAutoRefresh = enabled) }
+        preferences.setDashboardAutoRefresh(enabled)
+    }
+
+    fun setDashboardAutoRefreshInScope(enabled: Boolean) {
+        scope.launch { setDashboardAutoRefresh(enabled) }
+    }
+
+    suspend fun cachedDashboardSnapshot(
+        profileId: String?,
+        environmentId: Int
+    ): CachedDashboardSnapshot? {
+        val resolvedProfileId = profileId ?: return null
+        val snapshot = DashboardSnapshotCache.decodeSnapshot(
+            preferences.loadDashboardSnapshot(resolvedProfileId, environmentId)
+        ) ?: return null
+        val host = DashboardSnapshotCache.decodeHost(
+            preferences.loadDashboardHostSnapshot(resolvedProfileId, environmentId)
+        )
+        val updatedAt = preferences.loadDashboardSnapshotUpdatedAt(resolvedProfileId, environmentId)
+        return CachedDashboardSnapshot(snapshot = snapshot, host = host, lastUpdatedAt = updatedAt)
+    }
+
+    suspend fun cacheDashboardSnapshot(
+        profileId: String?,
+        environmentId: Int,
+        snapshot: DashboardEnvironmentSnapshot,
+        host: DashboardHostSnapshot?,
+        updatedAt: Long
+    ) {
+        val resolvedProfileId = profileId ?: return
+        preferences.saveDashboardSnapshot(
+            resolvedProfileId,
+            environmentId,
+            DashboardSnapshotCache.encodeSnapshot(snapshot)
+        )
+        preferences.saveDashboardHostSnapshot(
+            resolvedProfileId,
+            environmentId,
+            host?.let { DashboardSnapshotCache.encodeHost(it) }.orEmpty()
+        )
+        preferences.saveDashboardSnapshotUpdatedAt(resolvedProfileId, environmentId, updatedAt)
+    }
+
     fun selectEnvironmentInScope(environmentId: Int) {
         scope.launch { selectEnvironment(environmentId) }
     }
@@ -384,12 +434,14 @@ class AppViewModel(
         token = resolvedProfileId?.let { secureStore.readToken(it) }.orEmpty()
         customHeaders = resolvedProfileId?.let { secureStore.readCustomHeaders(it) }.orEmpty()
         val storedEnvironmentId = resolvedProfileId?.let { preferences.loadSelectedEnvironmentId(it) }
+        val storedAutoRefresh = preferences.loadDashboardAutoRefresh()
 
         _state.update {
             it.copy(
                 serverProfiles = profiles,
                 selectedProfileId = resolvedProfileId,
-                selectedEnvironmentId = storedEnvironmentId
+                selectedEnvironmentId = storedEnvironmentId,
+                dashboardAutoRefresh = storedAutoRefresh
             )
         }
     }

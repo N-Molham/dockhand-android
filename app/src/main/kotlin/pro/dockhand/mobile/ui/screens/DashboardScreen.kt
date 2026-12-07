@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.text.DateFormat
 import java.time.Instant
 import java.util.Date
@@ -54,7 +59,9 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import pro.dockhand.mobile.api.ContainerEventSnapshot
 import pro.dockhand.mobile.api.DashboardEnvironmentSnapshot
 import pro.dockhand.mobile.api.DashboardHostSnapshot
@@ -65,10 +72,14 @@ import pro.dockhand.mobile.api.StackSummary
 import pro.dockhand.mobile.api.VolumeSnapshot
 import pro.dockhand.mobile.api.dockhandUserFacingMessage
 import pro.dockhand.mobile.app.AppViewModel
+import pro.dockhand.mobile.data.DashboardSnapshotCache
 import pro.dockhand.mobile.ui.dockhandByteCount
 import pro.dockhand.mobile.ui.hostSummary
 import pro.dockhand.mobile.ui.localizedConnectionTypeLabel
 import pro.dockhand.mobile.ui.localizedCoresCountText
+
+private const val DASHBOARD_REFRESH_INTERVAL_MS = 15_000L
+private const val DASHBOARD_STALE_AFTER_MS = 30_000L
 
 private class DashboardScreenStore {
     var snapshot by mutableStateOf<DashboardEnvironmentSnapshot?>(null)
@@ -76,6 +87,7 @@ private class DashboardScreenStore {
     var isLoading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var lastUpdatedAt by mutableStateOf<Date?>(null)
+    var isShowingCachedSnapshot by mutableStateOf(false)
     var volumes by mutableStateOf<List<VolumeSnapshot>>(emptyList())
     var networks by mutableStateOf<List<NetworkSnapshot>>(emptyList())
     var events by mutableStateOf<List<ContainerEventSnapshot>>(emptyList())
@@ -84,46 +96,76 @@ private class DashboardScreenStore {
     val updates = ContainerUpdatesStore()
 
     private var loadedEnvironmentId: Int? = null
+    private var loadedProfileId: String? = null
+    private val loadMutex = Mutex()
 
-    suspend fun load(viewModel: AppViewModel, environmentId: Int?) {
+    suspend fun load(viewModel: AppViewModel, profileId: String?, environmentId: Int?, showLoading: Boolean = true) {
         val service = viewModel.service()
         if (service == null || environmentId == null) {
             reset()
+            loadedEnvironmentId = null
+            loadedProfileId = null
             updates.clear()
             return
         }
-        if (loadedEnvironmentId != environmentId) {
-            reset()
-            loadedEnvironmentId = environmentId
-        }
-        val showLoading = snapshot == null
-        if (showLoading) isLoading = true
-        error = null
+        if (!loadMutex.tryLock()) return
         try {
-            snapshot = service.fetchDashboardStats(environmentId)
-            lastUpdatedAt = Date()
-            host = try {
-                service.fetchDashboardHost(environmentId)
-            } catch (hostError: Throwable) {
-                if (hostError is CancellationException) throw hostError
-                null
+            if (loadedEnvironmentId != environmentId || loadedProfileId != profileId) {
+                reset()
+                loadedEnvironmentId = environmentId
+                loadedProfileId = profileId
+                restoreCachedSnapshot(viewModel, profileId, environmentId)
             }
-            coroutineScope {
-                val loadedStacks = async { service.fetchStacks(environmentId) }
-                updates.load(viewModel, environmentId)
-                stacks = loadedStacks.await()
-            }
-        } catch (loadError: Throwable) {
-            if (loadError is CancellationException) throw loadError
-            error = loadError.dockhandUserFacingMessage
-            if (snapshot == null) {
-                host = null
-                lastUpdatedAt = null
+            val showSpinner = showLoading && snapshot == null
+            if (showSpinner) isLoading = true
+            error = null
+            try {
+                snapshot = service.fetchDashboardStats(environmentId)
+                lastUpdatedAt = Date()
+                isShowingCachedSnapshot = false
+                host = try {
+                    service.fetchDashboardHost(environmentId)
+                } catch (hostError: Throwable) {
+                    if (hostError is CancellationException) throw hostError
+                    null
+                }
+                persistSnapshot(viewModel, profileId, environmentId)
+                coroutineScope {
+                    val loadedStacks = async { service.fetchStacks(environmentId) }
+                    updates.load(viewModel, environmentId)
+                    stacks = loadedStacks.await()
+                }
+            } catch (loadError: Throwable) {
+                if (loadError is CancellationException) throw loadError
+                error = loadError.dockhandUserFacingMessage
+                if (snapshot == null) {
+                    host = null
+                    lastUpdatedAt = null
+                    isShowingCachedSnapshot = false
+                }
+            } finally {
+                isLoading = false
             }
         } finally {
-            isLoading = false
+            loadMutex.unlock()
         }
     }
+
+    private suspend fun restoreCachedSnapshot(viewModel: AppViewModel, profileId: String?, environmentId: Int) {
+        val cached = viewModel.cachedDashboardSnapshot(profileId, environmentId) ?: return
+        snapshot = cached.snapshot
+        host = cached.host
+        lastUpdatedAt = cached.lastUpdatedAt?.let { Date(it) }
+        isShowingCachedSnapshot = true
+        error = null
+    }
+
+    private suspend fun persistSnapshot(viewModel: AppViewModel, profileId: String?, environmentId: Int) {
+        val current = snapshot ?: return
+        val updatedAt = lastUpdatedAt?.time ?: System.currentTimeMillis()
+        viewModel.cacheDashboardSnapshot(profileId, environmentId, current, host, updatedAt)
+    }
+
 
     suspend fun loadVolumes(viewModel: AppViewModel, environmentId: Int?) {
         val service = viewModel.service() ?: return
@@ -171,6 +213,7 @@ private class DashboardScreenStore {
         snapshot = null
         host = null
         lastUpdatedAt = null
+        isShowingCachedSnapshot = false
         error = null
         stacks = emptyList()
         volumes = emptyList()
@@ -195,8 +238,35 @@ fun DashboardScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var eventsExpanded by remember { mutableStateOf(false) }
     var showAvailableUpdates by remember { mutableStateOf(false) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val autoRefreshEnabled = appState.dashboardAutoRefresh
+    val containerUpdateRunning = store.updates.isUpdatingContainers
+
     LaunchedEffect(appState.selectedProfileId, environmentId, appState.dashboardRefreshRevision) {
-        store.load(viewModel, environmentId)
+        store.load(viewModel, appState.selectedProfileId, environmentId)
+    }
+
+    LaunchedEffect(
+        lifecycleOwner,
+        autoRefreshEnabled,
+        environmentId,
+        appState.selectedProfileId,
+        containerUpdateRunning
+    ) {
+        if (!autoRefreshEnabled || environmentId == null || containerUpdateRunning) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(DASHBOARD_REFRESH_INTERVAL_MS)
+                if (!store.updates.isUpdatingContainers) {
+                    store.load(
+                        viewModel,
+                        appState.selectedProfileId,
+                        environmentId,
+                        showLoading = false
+                    )
+                }
+            }
+        }
     }
 
     BackHandler(enabled = showAvailableUpdates) {
@@ -306,9 +376,6 @@ fun DashboardScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            store.lastUpdatedAt?.let { updatedAt ->
-                SecondaryText("Updated ${DateFormat.getTimeInstance(DateFormat.MEDIUM).format(updatedAt)}")
-            }
         } else if (store.isLoading) {
             Card(Modifier.fillMaxWidth()) {
                 Row(
@@ -323,6 +390,14 @@ fun DashboardScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         } else {
             EnvironmentSummaryCard(environment)
         }
+
+        LiveRefreshFooter(
+            autoRefresh = autoRefreshEnabled,
+            onToggle = { enabled -> viewModel.setDashboardAutoRefreshInScope(enabled) },
+            lastUpdatedAt = store.lastUpdatedAt,
+            isCached = store.isShowingCachedSnapshot,
+            isLoading = store.isLoading
+        )
     }
 
     if (pendingConfirmation.isNotEmpty()) {
@@ -886,6 +961,69 @@ private fun EnvironmentSummaryCard(environment: Environment) {
                 HeroMetric("Type", environment.connectionType.localizedConnectionTypeLabel, Modifier.weight(1f))
             }
         }
+    }
+}
+
+@Composable
+private fun LiveRefreshFooter(
+    autoRefresh: Boolean,
+    onToggle: (Boolean) -> Unit,
+    lastUpdatedAt: Date?,
+    isCached: Boolean,
+    isLoading: Boolean
+) {
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lastUpdatedAt) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Live refresh every 15s", style = MaterialTheme.typography.titleSmall)
+                    SecondaryText(
+                        if (autoRefresh) {
+                            "Updates automatically while this screen is visible"
+                        } else {
+                            "Automatic refresh is off. Pull to refresh manually."
+                        }
+                    )
+                }
+                Switch(checked = autoRefresh, onCheckedChange = onToggle)
+            }
+            if (lastUpdatedAt != null) {
+                val ageMillis = (nowMillis - lastUpdatedAt.time).coerceAtLeast(0L)
+                val stale = isCached || ageMillis >= DASHBOARD_STALE_AFTER_MS
+                val time = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(lastUpdatedAt)
+                SecondaryText(
+                    buildString {
+                        if (isCached) append("Cached snapshot · ")
+                        append("Updated $time · ")
+                        append(dashboardAgeText(ageMillis))
+                        if (stale) append(" · stale")
+                    }
+                )
+            } else if (isLoading) {
+                SecondaryText("Loading environment stats")
+            }
+        }
+    }
+}
+
+private fun dashboardAgeText(ageMillis: Long): String {
+    val seconds = ageMillis / 1_000L
+    return when {
+        seconds < 5L -> "just now"
+        seconds < 60L -> "${seconds}s ago"
+        seconds < 3_600L -> "${seconds / 60L}m ago"
+        else -> "${seconds / 3_600L}h ago"
     }
 }
 

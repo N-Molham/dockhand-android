@@ -106,6 +106,18 @@ class DockhandService(
             performJsonObject("api/system", "GET", environmentID).toString()
         )
 
+    override suspend fun fetchServerVersion(environmentID: Int): String? =
+        DockhandDecoding.decodeServerVersion(
+            performJsonObject("api/system", "GET", environmentID).toString()
+        )
+
+    override suspend fun fetchChangelog(environmentID: Int): List<ChangelogEntry> {
+        val (status, text) = executeText(jsonRequest("api/changelog", "GET", environmentID))
+        if (status == 404) throw DockhandServiceError.UnexpectedStatus(404)
+        validateResponse(status, text)
+        return DockhandDecoding.decodeChangelog(text)
+    }
+
     override suspend fun fetchPendingContainerUpdates(environmentID: Int): List<PendingContainerUpdate> =
         DockhandDecoding.decodePendingUpdates(
             performJsonObject("api/containers/pending-updates", "GET", environmentID).toString()

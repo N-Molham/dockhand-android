@@ -127,8 +127,59 @@ object DockhandDecoding {
         )
     }
 
-    fun decodePendingUpdates(root: JsonObject): List<PendingContainerUpdate> {
-        val updates = root.array("pendingUpdates") ?: return emptyList()
+    /**
+     * Installed Dockhand version from `/api/system`.
+     *
+     * Primary source is the own-container OCI label at
+     * `runtime.ownContainer.labels.version`; legacy root fields are kept as
+     * fallbacks. Docker/Node runtime versions are never used.
+     */
+    fun decodeServerVersion(text: String): String? {
+        val root = dockhandJson.parseToJsonElement(text) as? JsonObject ?: return null
+        val labels = root.obj("runtime")?.obj("ownContainer")?.obj("labels")
+        return labels.nonBlankString("version")
+            ?: root.obj("dockhand").nonBlankString("version")
+            ?: root.obj("app").nonBlankString("version")
+            ?: root.obj("server").nonBlankString("version")
+            ?: root.nonBlankString("dockhandVersion")
+            ?: root.nonBlankString("version")
+    }
+
+    /**
+     * Release history from `/api/changelog`.
+     *
+     * Accepts typed change objects and plain strings, ignores unknown keys, and
+     * drops entries flagged `comingSoon`. Entries without a version or text are
+     * skipped instead of failing the whole response.
+     */
+    fun decodeChangelog(text: String): List<ChangelogEntry> {
+        val elements = dockhandJson.parseToJsonElement(text) as? JsonArray
+            ?: throw DockhandServiceError.InvalidResponse
+        return elements.mapNotNull { element ->
+            val release = element as? JsonObject ?: return@mapNotNull null
+            if (release.bool("comingSoon") == true) return@mapNotNull null
+            val version = release.nonBlankString("version") ?: return@mapNotNull null
+            val rawChanges = release.array("changes") ?: return@mapNotNull null
+            val changes = rawChanges.mapNotNull { raw ->
+                when (raw) {
+                    is JsonPrimitive -> raw.takeIf { it.isString }?.content
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { ChangelogChange(type = null, text = it) }
+                    is JsonObject -> raw.string("text")
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { ChangelogChange(type = raw.nonBlankString("type"), text = it) }
+                    else -> null
+                }
+            }
+            ChangelogEntry(
+                version = version,
+                date = release.nonBlankString("date"),
+                changes = changes
+            )
+        }
+    }
+
+    fun decodePendingUpdates(root: JsonObject): List<PendingContainerUpdate> {        val updates = root.array("pendingUpdates") ?: return emptyList()
         return updates.mapNotNull { element ->
             val update = element as? JsonObject ?: return@mapNotNull null
             val containerID = update.string("containerId") ?: return@mapNotNull null

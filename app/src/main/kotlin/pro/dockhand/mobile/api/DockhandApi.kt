@@ -11,6 +11,8 @@ interface DockhandApi {
     suspend fun fetchStacks(environmentID: Int): List<StackSummary>
     suspend fun fetchDashboardStats(environmentID: Int): DashboardEnvironmentSnapshot
     suspend fun fetchDashboardHost(environmentID: Int): DashboardHostSnapshot
+    suspend fun fetchServerVersion(environmentID: Int): String?
+    suspend fun fetchChangelog(environmentID: Int): List<ChangelogEntry>
     suspend fun fetchPendingContainerUpdates(environmentID: Int): List<PendingContainerUpdate>
     suspend fun startContainerUpdateCheck(environmentID: Int): ContainerUpdateCheckOperation
     suspend fun fetchContainerUpdateCheckJob(id: String): ContainerUpdateCheckJobSnapshot

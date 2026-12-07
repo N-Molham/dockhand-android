@@ -59,7 +59,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import pro.dockhand.mobile.api.ChangelogAccess
+import pro.dockhand.mobile.api.ChangelogEntry
+import pro.dockhand.mobile.api.DockhandChangelogSupport
 import pro.dockhand.mobile.api.DockhandServerAddress
 import pro.dockhand.mobile.app.AppUiState
 import pro.dockhand.mobile.app.AppViewModel
@@ -69,6 +73,12 @@ private sealed interface ProfileEditorTarget {
     data object Create : ProfileEditorTarget
     data class Edit(val profileId: String) : ProfileEditorTarget
 }
+
+private data class ChangelogTarget(
+    val serverName: String,
+    val serverVersion: String?,
+    val initialEntries: List<ChangelogEntry>?
+)
 
 internal data class HeaderDraft(val name: String = "", val value: String = "")
 
@@ -110,7 +120,21 @@ private fun isCleartextAddress(raw: String): Boolean =
 fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsState()
     var editorTarget by remember { mutableStateOf<ProfileEditorTarget?>(null) }
+    var changelogTarget by remember { mutableStateOf<ChangelogTarget?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    val changelog = changelogTarget
+    if (changelog != null) {
+        ChangelogScreen(
+            viewModel = viewModel,
+            serverName = changelog.serverName,
+            serverVersion = changelog.serverVersion,
+            initialEntries = changelog.initialEntries,
+            onBack = { changelogTarget = null },
+            modifier = modifier
+        )
+        return
+    }
 
     val target = editorTarget
     if (target != null) {
@@ -154,6 +178,7 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
         )
 
         ActiveServerCard(
+            viewModel = viewModel,
             state = state,
             onRefresh = {
                 viewModel.refreshEnvironmentsInScope()
@@ -163,7 +188,10 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
                 viewModel.selectServerProfileInScope(profileId, forceEnvironmentReset = true)
                 statusMessage = "Server changed"
             },
-            onAddServer = { editorTarget = ProfileEditorTarget.Create }
+            onAddServer = { editorTarget = ProfileEditorTarget.Create },
+            onOpenChangelog = { serverName, serverVersion, entries ->
+                changelogTarget = ChangelogTarget(serverName, serverVersion, entries)
+            }
         )
 
         if (state.serverProfiles.isNotEmpty()) {
@@ -227,15 +255,53 @@ private fun AboutCard() {
 
 @Composable
 private fun ActiveServerCard(
+    viewModel: AppViewModel,
     state: AppUiState,
     onRefresh: () -> Unit,
     onSelectProfile: (String) -> Unit,
-    onAddServer: () -> Unit
+    onAddServer: () -> Unit,
+    onOpenChangelog: (String, String?, List<ChangelogEntry>?) -> Unit
 ) {
     val profile = state.serverProfiles.firstOrNull { it.id == state.selectedProfileId }
         ?: state.serverProfiles.firstOrNull()
     val environment = state.environments.firstOrNull { it.id == state.selectedEnvironmentId }
         ?: state.environments.firstOrNull()
+
+    var serverVersion by remember(profile?.id, environment?.id) { mutableStateOf<String?>(null) }
+    var changelogProbe by remember(profile?.id, environment?.id) {
+        mutableStateOf<List<ChangelogEntry>?>(null)
+    }
+    var versionChecked by remember(profile?.id, environment?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(profile?.id, environment?.id) {
+        versionChecked = false
+        serverVersion = null
+        changelogProbe = null
+        val service = viewModel.service()
+        val environmentId = environment?.id
+        if (profile == null || service == null || environmentId == null) {
+            versionChecked = true
+            return@LaunchedEffect
+        }
+        val version = try {
+            service.fetchServerVersion(environmentId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            null
+        }
+        serverVersion = version
+        if (DockhandChangelogSupport.access(version) == ChangelogAccess.PROBE) {
+            changelogProbe = try {
+                service.fetchChangelog(environmentId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                null
+            }
+        }
+        versionChecked = true
+    }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -291,6 +357,40 @@ private fun ActiveServerCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (versionChecked) {
+                        val version = serverVersion
+                        val canOpenChangelog = if (version != null) {
+                            DockhandChangelogSupport.supportsChangelog(version)
+                        } else {
+                            !changelogProbe.isNullOrEmpty()
+                        }
+                        val versionLabel = if (version != null) {
+                            "Dockhand $version"
+                        } else {
+                            "Dockhand · Version unavailable"
+                        }
+                        if (version != null && canOpenChangelog) {
+                            TextButton(
+                                onClick = { onOpenChangelog(profile.name, version, null) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                            ) {
+                                Text("$versionLabel  ›", style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else if (version == null && canOpenChangelog) {
+                            TextButton(
+                                onClick = { onOpenChangelog(profile.name, null, changelogProbe) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                            ) {
+                                Text("$versionLabel  ›", style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            Text(
+                                text = versionLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Text(
                         "Environment: ${environment?.name ?: "None selected"}",
                         style = MaterialTheme.typography.bodySmall,

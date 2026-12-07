@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
@@ -265,6 +266,19 @@ class AppViewModelTest {
     }
 
     @Test
+    fun dashboardAutoRefreshPreferenceDefaultsToEnabledAndPersists() = runTest {
+        val repository = InMemoryPreferencesRepository()
+
+        assertTrue(repository.loadDashboardAutoRefresh())
+        assertTrue(repository.dashboardAutoRefresh.first())
+
+        repository.setDashboardAutoRefresh(false)
+
+        assertFalse(repository.loadDashboardAutoRefresh())
+        assertFalse(repository.dashboardAutoRefresh.first())
+    }
+
+    @Test
     fun serviceUsesStoredTokenAndHeaders() = runTest {
         seedProfile()
         secureStore.writeToken("profile-1", "stored-token")
@@ -295,13 +309,17 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
 
     private val profilesFlow = MutableStateFlow<List<ServerProfile>>(emptyList())
     private val selectedProfileFlow = MutableStateFlow<String?>(null)
+    private val autoRefreshFlow = MutableStateFlow(true)
     private val environmentIds = mutableMapOf<String, Int>()
     private val snapshots = mutableMapOf<String, String>()
+    private val hostSnapshots = mutableMapOf<String, String>()
+    private val snapshotTimestamps = mutableMapOf<String, Long>()
     private val shellPreferences = mutableMapOf<String, String>()
     private var customUsers: List<String> = emptyList()
 
     override val serverProfiles: Flow<List<ServerProfile>> = profilesFlow
     override val selectedProfileId: Flow<String?> = selectedProfileFlow
+    override val dashboardAutoRefresh: Flow<Boolean> = autoRefreshFlow
 
     override suspend fun loadProfiles(): List<ServerProfile> = profilesFlow.value
     override suspend fun saveProfiles(profiles: List<ServerProfile>) {
@@ -323,8 +341,29 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     override suspend fun saveDashboardSnapshot(profileId: String, environmentId: Int, json: String) {
         snapshots["$profileId.$environmentId"] = json
     }
+    override suspend fun loadDashboardHostSnapshot(profileId: String, environmentId: Int): String? =
+        hostSnapshots["$profileId.$environmentId"]
+    override suspend fun saveDashboardHostSnapshot(profileId: String, environmentId: Int, json: String) {
+        hostSnapshots["$profileId.$environmentId"] = json
+    }
+    override suspend fun loadDashboardSnapshotUpdatedAt(profileId: String, environmentId: Int): Long? =
+        snapshotTimestamps["$profileId.$environmentId"]
+    override suspend fun saveDashboardSnapshotUpdatedAt(
+        profileId: String,
+        environmentId: Int,
+        epochMillis: Long
+    ) {
+        snapshotTimestamps["$profileId.$environmentId"] = epochMillis
+    }
     override suspend fun removeDashboardSnapshots(profileId: String) {
-        snapshots.keys.removeAll { it.startsWith("$profileId.") }
+        val prefix = "$profileId."
+        snapshots.keys.removeAll { it.startsWith(prefix) }
+        hostSnapshots.keys.removeAll { it.startsWith(prefix) }
+        snapshotTimestamps.keys.removeAll { it.startsWith(prefix) }
+    }
+    override suspend fun loadDashboardAutoRefresh(): Boolean = autoRefreshFlow.value
+    override suspend fun setDashboardAutoRefresh(enabled: Boolean) {
+        autoRefreshFlow.value = enabled
     }
     override suspend fun loadShellPreference(key: String): String? = shellPreferences[key]
     override suspend fun setShellPreference(key: String, value: String) {

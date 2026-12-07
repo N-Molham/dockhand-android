@@ -23,6 +23,19 @@ data class ContainerLogsDocument(
 )
 
 @Serializable
+data class ChangelogChange(
+    val type: String? = null,
+    val text: String
+)
+
+@Serializable
+data class ChangelogEntry(
+    val version: String,
+    val date: String? = null,
+    val changes: List<ChangelogChange> = emptyList()
+)
+
+@Serializable
 data class ImagePullProgressDetail(
     val current: Long? = null,
     val total: Long? = null
