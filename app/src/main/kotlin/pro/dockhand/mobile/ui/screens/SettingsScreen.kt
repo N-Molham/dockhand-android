@@ -1,6 +1,8 @@
 package pro.dockhand.mobile.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,19 +66,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import pro.dockhand.mobile.api.ChangelogAccess
 import pro.dockhand.mobile.api.ChangelogEntry
 import pro.dockhand.mobile.api.DockhandChangelogSupport
 import pro.dockhand.mobile.api.DockhandServerAddress
 import pro.dockhand.mobile.app.AppUiState
 import pro.dockhand.mobile.app.AppViewModel
+import pro.dockhand.mobile.data.ProfileTransferException
 import pro.dockhand.mobile.data.ServerProfile
 
 private sealed interface ProfileEditorTarget {
     data object Create : ProfileEditorTarget
     data class Edit(val profileId: String) : ProfileEditorTarget
 }
+
+private enum class TransferMode { EXPORT, IMPORT }
 
 private data class ChangelogTarget(
     val serverName: String,
@@ -83,6 +94,7 @@ private data class ChangelogTarget(
 internal data class HeaderDraft(val name: String = "", val value: String = "")
 
 private val HEADER_TOKEN_SPECIALS = "!#$%&'*+-.^_`|~"
+private const val MIN_TRANSFER_PASSWORD_LENGTH = 8
 
 private val RESERVED_HEADER_NAMES = setOf(
     "authorization",
@@ -122,6 +134,89 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
     var editorTarget by remember { mutableStateOf<ProfileEditorTarget?>(null) }
     var changelogTarget by remember { mutableStateOf<ChangelogTarget?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val backupScope = rememberCoroutineScope()
+    var transferMode by remember { mutableStateOf<TransferMode?>(null) }
+    var transferError by remember { mutableStateOf<String?>(null) }
+    var transferBusy by remember { mutableStateOf(false) }
+    var pendingExportPayload by remember { mutableStateOf<String?>(null) }
+    var pendingExportCount by remember { mutableStateOf(0) }
+    var pendingImportPayload by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val payload = pendingExportPayload
+        pendingExportPayload = null
+        if (uri == null || payload == null) return@rememberLauncherForActivityResult
+        backupScope.launch {
+            val written = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(payload.toByteArray(Charsets.UTF_8))
+                    } ?: error("Missing output stream")
+                }
+            }
+            statusMessage = if (written.isSuccess) {
+                "Exported $pendingExportCount servers"
+            } else {
+                "Could not write the export file."
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupScope.launch {
+            val text = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }
+            }.getOrNull()
+            if (text.isNullOrBlank()) {
+                statusMessage = "Could not read the selected file."
+                return@launch
+            }
+            pendingImportPayload = text
+            transferError = null
+            transferMode = TransferMode.IMPORT
+        }
+    }
+
+    fun submitTransfer(password: String) {
+        val mode = transferMode ?: return
+        transferError = null
+        transferBusy = true
+        backupScope.launch {
+            try {
+                if (mode == TransferMode.EXPORT) {
+                    val payload = viewModel.exportProfileBundle(password)
+                    pendingExportPayload = payload
+                    pendingExportCount = state.serverProfiles.size
+                    transferMode = null
+                    statusMessage = null
+                    exportLauncher.launch("dockhand-servers.json")
+                } else {
+                    val text = pendingImportPayload ?: return@launch
+                    val count = viewModel.importProfileBundle(text, password)
+                    pendingImportPayload = null
+                    transferMode = null
+                    statusMessage = "Imported $count servers"
+                }
+            } catch (error: ProfileTransferException) {
+                transferError = error.message
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                transferError = "Could not complete the transfer."
+            } finally {
+                transferBusy = false
+            }
+        }
+    }
 
     val changelog = changelogTarget
     if (changelog != null) {
@@ -223,7 +318,169 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
             StatusCard(message = message, isError = false)
         }
 
+        BackupTransferCard(
+            enabled = state.serverProfiles.isNotEmpty(),
+            onExport = {
+                transferError = null
+                transferMode = TransferMode.EXPORT
+            },
+            onImport = {
+                transferError = null
+                importLauncher.launch(arrayOf("application/json", "application/octet-stream"))
+            }
+        )
+
         AboutCard()
+    }
+
+    val mode = transferMode
+    if (mode != null) {
+        TransferPasswordDialog(
+            mode = mode,
+            errorMessage = transferError,
+            busy = transferBusy,
+            onDismiss = {
+                if (!transferBusy) {
+                    transferMode = null
+                    transferError = null
+                    pendingImportPayload = null
+                }
+            },
+            onConfirm = { password -> submitTransfer(password) }
+        )
+    }
+}
+
+@Composable
+private fun TransferPasswordDialog(
+    mode: TransferMode,
+    errorMessage: String?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var password by remember(mode) { mutableStateOf("") }
+    var confirmation by remember(mode) { mutableStateOf("") }
+    val isExport = mode == TransferMode.EXPORT
+    val validationError = when {
+        password.isNotEmpty() && password.length < MIN_TRANSFER_PASSWORD_LENGTH ->
+            "Use at least $MIN_TRANSFER_PASSWORD_LENGTH characters."
+        isExport && confirmation.isNotEmpty() && confirmation != password -> "Passwords do not match."
+        else -> null
+    }
+    val canSubmit = password.length >= MIN_TRANSFER_PASSWORD_LENGTH &&
+        (!isExport || confirmation == password) &&
+        !busy
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (isExport) "Export servers" else "Import servers",
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss, enabled = !busy) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close")
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.imePadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = if (isExport) {
+                        "Profiles and credentials are encrypted with this password. It is required to import the file and is never stored."
+                    } else {
+                        "Enter the password used to encrypt this export file."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (isExport) {
+                    OutlinedTextField(
+                        value = confirmation,
+                        onValueChange = { confirmation = it },
+                        label = { Text("Confirm password") },
+                        singleLine = true,
+                        enabled = !busy,
+                        isError = validationError == "Passwords do not match.",
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                val message = validationError ?: errorMessage
+                if (message != null) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(password) }, enabled = canSubmit) {
+                if (busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(if (isExport) "Export" else "Import")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun BackupTransferCard(
+    enabled: Boolean,
+    onExport: () -> Unit,
+    onImport: () -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Backup & transfer", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Move servers to another device with an encrypted file. Credentials are included; the password is never saved.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onExport,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Upload, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Export servers")
+            }
+            OutlinedButton(
+                onClick = onImport,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Import servers")
+            }
+        }
     }
 }
 

@@ -22,6 +22,7 @@ import pro.dockhand.mobile.api.isDockhandCancellation
 import pro.dockhand.mobile.data.CachedDashboardSnapshot
 import pro.dockhand.mobile.data.DashboardSnapshotCache
 import pro.dockhand.mobile.data.PreferencesRepository
+import pro.dockhand.mobile.data.ProfileTransfer
 import pro.dockhand.mobile.data.SecureStore
 import pro.dockhand.mobile.data.ServerProfile
 
@@ -428,6 +429,30 @@ class AppViewModel(
             cachedService = null
             cachedServiceConfig = null
         }
+    }
+
+    suspend fun exportProfileBundle(password: String): String {
+        initializeIfNeeded()
+        val bundle = ProfileTransfer.collectBundle(_state.value.serverProfiles, secureStore)
+        return ProfileTransfer.encrypt(bundle, password)
+    }
+
+    suspend fun importProfileBundle(json: String, password: String): Int {
+        initializeIfNeeded()
+        val bundle = ProfileTransfer.decrypt(json, password)
+        val merged = ProfileTransfer.importInto(
+            preferences = preferences,
+            secureStore = secureStore,
+            existing = _state.value.serverProfiles,
+            bundle = bundle
+        )
+        _state.update { it.copy(serverProfiles = merged.profiles) }
+        if (_state.value.selectedProfileId == null) {
+            merged.profiles.firstOrNull()?.let { profile ->
+                selectServerProfile(profile.id, forceEnvironmentReset = true)
+            }
+        }
+        return bundle.profiles.size
     }
 
     private suspend fun loadPersistedState() {

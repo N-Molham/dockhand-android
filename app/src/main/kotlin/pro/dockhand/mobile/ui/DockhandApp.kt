@@ -1,6 +1,8 @@
 package pro.dockhand.mobile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +33,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import pro.dockhand.mobile.app.AppViewModel
 import pro.dockhand.mobile.ui.screens.ContainersScreen
@@ -52,6 +65,12 @@ fun DockhandApp(viewModel: AppViewModel) {
     var selectedTab by remember { mutableStateOf(AppTab.DASHBOARD) }
     var showSettings by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val focusRequester = remember { FocusRequester() }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     BackHandler(enabled = showSettings) {
         showSettings = false
@@ -60,7 +79,60 @@ fun DockhandApp(viewModel: AppViewModel) {
         selectedTab = AppTab.DASHBOARD
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val escape = event.key == Key.Escape
+                val ctrl = event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+                when (KeyboardShortcuts.actionFor(event.key, ctrl, escape)) {
+                    ShortcutAction.DASHBOARD -> {
+                        showSettings = false
+                        selectedTab = AppTab.DASHBOARD
+                        true
+                    }
+                    ShortcutAction.CONTAINERS -> {
+                        showSettings = false
+                        selectedTab = AppTab.CONTAINERS
+                        true
+                    }
+                    ShortcutAction.STACKS -> {
+                        showSettings = false
+                        selectedTab = AppTab.STACKS
+                        true
+                    }
+                    ShortcutAction.IMAGES -> {
+                        showSettings = false
+                        selectedTab = AppTab.IMAGES
+                        true
+                    }
+                    ShortcutAction.REFRESH -> {
+                        viewModel.refreshCurrentScreen()
+                        viewModel.requestDashboardRefresh()
+                        true
+                    }
+                    ShortcutAction.SETTINGS -> {
+                        showSettings = true
+                        true
+                    }
+                    ShortcutAction.CLOSE_OVERLAY -> when {
+                        showSettings -> {
+                            showSettings = false
+                            true
+                        }
+                        backDispatcher?.hasEnabledCallbacks() == true -> {
+                            backDispatcher.onBackPressed()
+                            true
+                        }
+                        else -> false
+                    }
+                    null -> false
+                }
+            }
+    ) {
         val layoutMode = AppLayoutMode.forWidth(maxWidth)
         val headerMode = HeaderLayoutMode.forWidth(maxWidth)
         val showNavigation = !showSettings && !imeVisible

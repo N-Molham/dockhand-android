@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -1609,7 +1610,14 @@ private fun StackRedeployDialog(
     val showProgress = store.isRedeploying || store.redeployStatus != StackRedeployStatus.IDLE
     AlertDialog(
         onDismissRequest = { if (!store.isRedeploying) onDismiss() },
-        title = { Text("Redeploy") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Redeploy", modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss, enabled = !store.isRedeploying) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close")
+                }
+            }
+        },
         text = {
             if (!showProgress) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

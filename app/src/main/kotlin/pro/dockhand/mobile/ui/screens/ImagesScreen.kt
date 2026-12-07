@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -964,9 +966,19 @@ private fun PullImageDialog(
 
     AlertDialog(
         onDismissRequest = { if (!pulling) onDismiss() },
-        title = { Text("Pull image") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Pull image", modifier = Modifier.weight(1f))
+                IconButton(onClick = onDismiss, enabled = !pulling) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close")
+                }
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.imePadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = imageName,
                     onValueChange = { imageName = it },
@@ -1072,7 +1084,10 @@ private fun TagImageDialog(
         onDismissRequest = onDismiss,
         title = { Text("Tag image") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.imePadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = repo,
                     onValueChange = { repo = it },
