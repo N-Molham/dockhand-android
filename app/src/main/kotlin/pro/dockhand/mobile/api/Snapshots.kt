@@ -353,6 +353,70 @@ data class ContainerActivitySnapshot(
     val total: Int = 0
 )
 
+data class BackupRetentionRule(
+    val key: String,
+    val value: Int
+)
+
+data class BackupConfig(
+    val id: Int,
+    val type: String = "container",
+    val targetName: String,
+    val environmentID: Int? = null,
+    val destinationID: Int,
+    val enabled: Boolean = true,
+    val stopBeforeBackup: Boolean = false,
+    val schedule: String? = null,
+    val lastBackupAt: String? = null,
+    val lastBackupStatus: String? = null,
+    val allVolumes: Boolean = true,
+    val selectedVolumes: List<String> = emptyList(),
+    val retention: List<BackupRetentionRule> = emptyList(),
+    val tags: List<String> = emptyList()
+)
+
+data class BackupDestination(
+    val id: Int,
+    val name: String,
+    val repository: String = "",
+    val hostPath: String? = null,
+    val lastTestAt: String? = null,
+    val lastTestStatus: String? = null,
+    val lastTestError: String? = null,
+    val type: String? = null,
+    val healthy: Boolean? = null
+)
+
+data class BackupExecution(
+    val id: Int,
+    val triggeredBy: String? = null,
+    val startedAt: String? = null,
+    val finishedAt: String? = null,
+    val durationMilliseconds: Int? = null,
+    val size: Long? = null,
+    val status: String? = null,
+    val errorMessage: String? = null,
+    val snapshotShortID: String? = null,
+    val dataAdded: Int? = null
+)
+
+data class BackupSnapshot(
+    val id: String,
+    val shortID: String,
+    val time: String? = null,
+    val paths: List<String> = emptyList(),
+    val size: Long? = null,
+    val host: String? = null,
+    val tags: List<String> = emptyList()
+)
+
+data class BackupRunJob(
+    val status: String = "running",
+    val messages: List<String> = emptyList(),
+    val resultStatus: String? = null,
+    val resultDetail: String? = null
+)
+
 @Serializable
 data class StackDeployOptions(
     var pull: Boolean = true,

@@ -19,6 +19,14 @@ interface DockhandApi {
     suspend fun updateContainers(ids: List<String>, environmentID: Int): ContainerBatchUpdateResponse
     suspend fun startContainerBatchUpdateStream(ids: List<String>, environmentID: Int): ContainerBatchUpdateStartResult
     suspend fun fetchContainerBatchUpdateJob(id: String): ContainerBatchUpdateJobSnapshot
+    suspend fun fetchBackupConfigs(environmentID: Int): List<BackupConfig>?
+    suspend fun fetchBackupDestinations(environmentID: Int): List<BackupDestination>
+    suspend fun testBackupDestination(id: Int, environmentID: Int): String?
+    suspend fun fetchBackupExecutions(configID: Int, environmentID: Int): List<BackupExecution>
+    suspend fun fetchBackupSnapshots(configID: Int): List<BackupSnapshot>
+    suspend fun startBackupRun(configID: Int): String
+    suspend fun fetchBackupRunJob(id: String): BackupRunJob
+    suspend fun stopBackupRun(configID: Int, environmentID: Int)
     suspend fun fetchVolumes(environmentID: Int): List<VolumeSnapshot>
     suspend fun fetchNetworks(environmentID: Int): List<NetworkSnapshot>
     suspend fun fetchContainerActivity(environmentID: Int, limit: Int = 100): ContainerActivitySnapshot

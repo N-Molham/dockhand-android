@@ -136,11 +136,15 @@ object DockhandDecoding {
      */
     fun decodeServerVersion(text: String): String? {
         val root = dockhandJson.parseToJsonElement(text) as? JsonObject ?: return null
-        val labels = root.obj("runtime")?.obj("ownContainer")?.obj("labels")
-        return labels.nonBlankString("version")
+        val runtime = root.obj("runtime")
+        val labels = runtime?.obj("ownContainer")?.obj("labels")
+        val labelVersion = labels.nonBlankString("version")
+            ?: labels.nonBlankString("org.opencontainers.image.version")
+        return labelVersion
             ?: root.obj("dockhand").nonBlankString("version")
             ?: root.obj("app").nonBlankString("version")
             ?: root.obj("server").nonBlankString("version")
+            ?: (root["dockhand"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
             ?: root.nonBlankString("dockhandVersion")
             ?: root.nonBlankString("version")
     }
@@ -275,6 +279,164 @@ object DockhandDecoding {
             events = events,
             total = root.int("total") ?: events.size
         )
+    }
+
+    /**
+     * `/api/backup/configs` rows. Rows missing an id, target name or
+     * destination are skipped, matching the iOS client; embedded JSON text
+     * columns (`selectedVolumes`, `retention`, `tags`) are accepted either as
+     * strings or as already-decoded JSON.
+     */
+    fun decodeBackupConfigs(text: String): List<BackupConfig> {
+        val elements = dockhandJson.parseToJsonElement(text) as? JsonArray
+            ?: throw DockhandServiceError.InvalidResponse
+        return elements.mapNotNull { element ->
+            val config = element as? JsonObject ?: return@mapNotNull null
+            val id = config.int("id") ?: return@mapNotNull null
+            val targetName = config.string("targetName") ?: return@mapNotNull null
+            val destinationID = config.int("destinationId") ?: return@mapNotNull null
+            BackupConfig(
+                id = id,
+                type = config.string("type") ?: "container",
+                targetName = targetName,
+                environmentID = config.int("environmentId"),
+                destinationID = destinationID,
+                enabled = config.bool("enabled") ?: true,
+                stopBeforeBackup = config.bool("stopBeforeBackup") ?: false,
+                schedule = config.string("schedule")?.takeIf { it.isNotEmpty() },
+                lastBackupAt = config.string("lastBackupAt"),
+                lastBackupStatus = config.string("lastBackupStatus"),
+                allVolumes = config.bool("allVolumes") ?: true,
+                selectedVolumes = stringArray(embeddedJson(config["selectedVolumes"])),
+                retention = retentionPolicy(embeddedJson(config["retention"]) as? JsonObject),
+                tags = stringArray(embeddedJson(config["tags"]))
+            )
+        }
+    }
+
+    fun decodeBackupDestinations(text: String): List<BackupDestination> {
+        val elements = dockhandJson.parseToJsonElement(text) as? JsonArray
+            ?: throw DockhandServiceError.InvalidResponse
+        return elements.mapNotNull { element ->
+            val destination = element as? JsonObject ?: return@mapNotNull null
+            val id = destination.int("id") ?: return@mapNotNull null
+            val name = destination.string("name") ?: return@mapNotNull null
+            BackupDestination(
+                id = id,
+                name = name,
+                repository = destination.string("repository") ?: "",
+                hostPath = destination.string("hostPath"),
+                lastTestAt = destination.string("lastTestAt"),
+                lastTestStatus = destination.string("lastTestStatus"),
+                lastTestError = destination.string("lastTestError"),
+                type = destination.string("type"),
+                healthy = destination.bool("healthy") ?: destination.string("lastTestStatus")
+                    ?.trim()
+                    ?.lowercase()
+                    ?.let { if (it.isEmpty()) null else it == "success" }
+            )
+        }
+    }
+
+    fun decodeBackupExecutions(text: String): List<BackupExecution> {
+        val root = dockhandJson.parseToJsonElement(text) as? JsonObject
+            ?: throw DockhandServiceError.InvalidResponse
+        return (root.array("executions") ?: emptyList()).mapNotNull { element ->
+            val execution = element as? JsonObject ?: return@mapNotNull null
+            val id = execution.int("id") ?: return@mapNotNull null
+            val details = execution.obj("details")
+            val snapshotID = details.string("snapshotId")
+            BackupExecution(
+                id = id,
+                triggeredBy = execution.string("triggeredBy"),
+                startedAt = execution.string("startedAt") ?: execution.string("triggeredAt"),
+                finishedAt = execution.string("finishedAt") ?: execution.string("completedAt"),
+                durationMilliseconds = execution.int("duration"),
+                size = execution.long("size")
+                    ?: details.long("size")
+                    ?: details.long("totalBytesProcessed"),
+                status = execution.string("status"),
+                errorMessage = execution.string("errorMessage"),
+                snapshotShortID = snapshotID?.take(8),
+                dataAdded = details.int("dataAdded")
+            )
+        }
+    }
+
+    fun decodeBackupSnapshots(result: JsonElement?): List<BackupSnapshot> {
+        val elements = result as? JsonArray ?: return emptyList()
+        return elements.mapNotNull { element ->
+            val snapshot = element as? JsonObject ?: return@mapNotNull null
+            val id = snapshot.string("id") ?: return@mapNotNull null
+            val summary = snapshot.obj("summary")
+            BackupSnapshot(
+                id = id,
+                shortID = snapshot.string("shortId") ?: id.take(8),
+                time = snapshot.string("time"),
+                paths = stringArray(snapshot["paths"]),
+                size = snapshot.long("size")
+                    ?: snapshot.long("totalSize")
+                    ?: summary.long("totalBytesProcessed")
+                    ?: snapshot.long("totalBytesProcessed"),
+                host = snapshot.nonBlankString("hostname") ?: snapshot.nonBlankString("host"),
+                tags = stringArray(snapshot["tags"])
+            )
+        }.sortedByDescending { it.time ?: "" }
+    }
+
+    fun decodeBackupRunJob(text: String): BackupRunJob {
+        val root = dockhandJson.parseToJsonElement(text) as? JsonObject
+            ?: throw DockhandServiceError.InvalidResponse
+        return decodeBackupRunJob(root)
+    }
+
+    fun decodeBackupRunJob(root: JsonObject): BackupRunJob {
+        val lines = root.array("lines") ?: emptyList()
+        val messages = lines.mapNotNull { element ->
+            val line = element as? JsonObject ?: return@mapNotNull null
+            if (line.string("event") == "result") return@mapNotNull null
+            val data = line.obj("data") ?: return@mapNotNull null
+            val text = data.string("message") ?: data.string("status")
+            text?.takeIf { it.trim().isNotEmpty() }
+        }
+        val lastResultLine = lines.lastOrNull { element ->
+            (element as? JsonObject)?.string("event") == "result"
+        } as? JsonObject
+        val result = root.obj("result") ?: lastResultLine?.obj("data")
+        val detail = result.string("error")
+            ?: result.string("reason")
+            ?: result.string("warning")
+        return BackupRunJob(
+            status = root.string("status") ?: "running",
+            messages = messages,
+            resultStatus = result.string("status"),
+            resultDetail = detail
+        )
+    }
+
+    /** Dockhand stores some config columns as JSON text; accept either form. */
+    private fun embeddedJson(value: JsonElement?): JsonElement? {
+        if (value == null || value is JsonNull) return null
+        if (value is JsonPrimitive && value.isString) {
+            return runCatching { dockhandJson.parseToJsonElement(value.content) }.getOrNull()
+        }
+        return value
+    }
+
+    private fun stringArray(value: JsonElement?): List<String> {
+        val elements = value as? JsonArray ?: return emptyList()
+        return elements.mapNotNull { element ->
+            (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+        }
+    }
+
+    private fun retentionPolicy(policy: JsonObject?): List<BackupRetentionRule> {
+        if (policy == null) return emptyList()
+        val order = listOf("keepLast", "keepHourly", "keepDaily", "keepWeekly", "keepMonthly", "keepYearly")
+        return order.mapNotNull { key ->
+            val value = policy.int(key) ?: return@mapNotNull null
+            if (value <= 0) null else BackupRetentionRule(key = key, value = value)
+        }
     }
 }
 

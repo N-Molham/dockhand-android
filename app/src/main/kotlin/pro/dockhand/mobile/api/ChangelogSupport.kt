@@ -45,6 +45,14 @@ object DockhandChangelogSupport {
     /** True when a read-only changelog probe is allowed because the version is unknown. */
     fun shouldProbe(version: String?): Boolean = version.isNullOrBlank()
 
+    /**
+     * Installed version to display: the version reported by `/api/system`, or the newest
+     * entry from the server's bundled changelog when the API omits the version (matches iOS).
+     */
+    fun installedVersion(reported: String?, fallbackEntries: List<ChangelogEntry>?): String? =
+        reported?.takeIf { it.isNotBlank() }
+            ?: fallbackEntries?.firstOrNull()?.version?.takeIf { it.isNotBlank() }
+
     fun access(version: String?): ChangelogAccess = when {
         version.isNullOrBlank() -> ChangelogAccess.PROBE
         supportsChangelog(version) -> ChangelogAccess.REQUEST

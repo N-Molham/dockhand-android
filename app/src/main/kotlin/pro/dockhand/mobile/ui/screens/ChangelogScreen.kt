@@ -109,6 +109,11 @@ fun ChangelogScreen(
 
     BackHandler(onBack = onBack)
 
+    val effectiveVersion = DockhandChangelogSupport.installedVersion(
+        serverVersion,
+        (loadState as? ChangelogLoadState.Loaded)?.releases
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -146,7 +151,7 @@ fun ChangelogScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ChangelogInfoRow("Server", serverName)
-                ChangelogInfoRow("Installed version", serverVersion?.takeIf { it.isNotBlank() } ?: "Unavailable")
+                ChangelogInfoRow("Installed version", effectiveVersion ?: "Unavailable")
                 Text(
                     text = "Release history provided by this Dockhand server.",
                     style = MaterialTheme.typography.bodySmall,
@@ -188,7 +193,7 @@ fun ChangelogScreen(
                     )
                 } else {
                     current.releases.forEach { release ->
-                        ChangelogReleaseCard(release, serverVersion)
+                        ChangelogReleaseCard(release, effectiveVersion)
                     }
                 }
             }

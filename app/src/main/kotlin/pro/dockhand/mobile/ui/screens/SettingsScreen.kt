@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Upload
@@ -133,6 +134,7 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
     val state by viewModel.state.collectAsState()
     var editorTarget by remember { mutableStateOf<ProfileEditorTarget?>(null) }
     var changelogTarget by remember { mutableStateOf<ChangelogTarget?>(null) }
+    var showBackups by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
@@ -218,6 +220,15 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
         }
     }
 
+    if (showBackups) {
+        BackupsScreen(
+            viewModel = viewModel,
+            onBack = { showBackups = false },
+            modifier = modifier
+        )
+        return
+    }
+
     val changelog = changelogTarget
     if (changelog != null) {
         ChangelogScreen(
@@ -293,6 +304,8 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
                 changelogTarget = ChangelogTarget(serverName, serverVersion, entries)
             }
         )
+
+        BackupsCard(onOpen = { showBackups = true })
 
         if (state.serverProfiles.isNotEmpty()) {
             ServerLibraryCard(
@@ -545,6 +558,43 @@ private fun AboutCard() {
 }
 
 @Composable
+private fun BackupsCard(onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                Icons.Rounded.Backup,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text("Backups", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Monitor schedules, run backups and browse snapshots.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                "›",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun ActiveServerCard(
     viewModel: AppViewModel,
     state: AppUiState,
@@ -649,27 +699,29 @@ private fun ActiveServerCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (versionChecked) {
-                        val version = serverVersion
-                        val canOpenChangelog = if (version != null) {
-                            DockhandChangelogSupport.supportsChangelog(version)
+                        val effectiveVersion = DockhandChangelogSupport.installedVersion(
+                            serverVersion,
+                            changelogProbe
+                        )
+                        val canOpenChangelog = if (effectiveVersion != null) {
+                            DockhandChangelogSupport.supportsChangelog(effectiveVersion)
                         } else {
                             !changelogProbe.isNullOrEmpty()
                         }
-                        val versionLabel = if (version != null) {
-                            "Dockhand $version"
+                        val versionLabel = if (effectiveVersion != null) {
+                            "Dockhand $effectiveVersion"
                         } else {
                             "Dockhand · Version unavailable"
                         }
-                        if (version != null && canOpenChangelog) {
+                        if (effectiveVersion != null && canOpenChangelog) {
                             TextButton(
-                                onClick = { onOpenChangelog(profile.name, version, null) },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-                            ) {
-                                Text("$versionLabel  ›", style = MaterialTheme.typography.bodySmall)
-                            }
-                        } else if (version == null && canOpenChangelog) {
-                            TextButton(
-                                onClick = { onOpenChangelog(profile.name, null, changelogProbe) },
+                                onClick = {
+                                    onOpenChangelog(
+                                        profile.name,
+                                        effectiveVersion,
+                                        if (serverVersion == null) changelogProbe else null
+                                    )
+                                },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
                             ) {
                                 Text("$versionLabel  ›", style = MaterialTheme.typography.bodySmall)

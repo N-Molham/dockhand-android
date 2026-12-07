@@ -4,6 +4,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
@@ -591,6 +592,121 @@ class DockhandService(
         if (response.success == false) {
             throw DockhandServiceError.Message(response.error ?: "Failed to save .env")
         }
+    }
+
+    /**
+     * Returns `null` when the server has backups disabled: without
+     * `FEAT_BACKUPS_ENABLED=true` every backup route answers 404.
+     */
+    override suspend fun fetchBackupConfigs(environmentID: Int): List<BackupConfig>? {
+        val (status, text) = executeText(jsonRequest("api/backup/configs", "GET", environmentID))
+        if (status == 404) return null
+        validateResponse(status, text)
+        return DockhandDecoding.decodeBackupConfigs(text)
+    }
+
+    override suspend fun fetchBackupDestinations(environmentID: Int): List<BackupDestination> =
+        DockhandDecoding.decodeBackupDestinations(
+            performJsonArrayText("api/backup/destinations", "GET", environmentID)
+        )
+
+    /** Returns `null` on success, otherwise the error Dockhand reported for the repository. */
+    override suspend fun testBackupDestination(id: Int, environmentID: Int): String? {
+        val response = performJsonObject(
+            "api/backup/destinations/$id/test",
+            "POST",
+            environmentID
+        )
+        if (response.bool("success") == true) return null
+        return response.string("error")
+            ?: response.string("status")
+            ?: "Connection test failed"
+    }
+
+    override suspend fun fetchBackupExecutions(
+        configID: Int,
+        environmentID: Int
+    ): List<BackupExecution> {
+        val (status, text) = executeText(
+            jsonRequest(
+                "api/schedules/executions",
+                "GET",
+                environmentID,
+                additionalQuery = listOf(
+                    "scheduleType" to "backup",
+                    "scheduleId" to configID.toString(),
+                    "limit" to "20"
+                )
+            )
+        )
+        validateResponse(status, text)
+        return DockhandDecoding.decodeBackupExecutions(text)
+    }
+
+    /**
+     * Listing snapshots runs restic on the server, so Dockhand answers with a
+     * job to poll.
+     */
+    override suspend fun fetchBackupSnapshots(configID: Int): List<BackupSnapshot> {
+        val request = Request.Builder()
+            .url(requestUrl("api/backup/snapshots", listOf("configId" to configID.toString())))
+            .get()
+            .header("Accept", "*/*")
+            .build()
+        val (status, text) = executeText(request)
+        validateResponse(status, text)
+        val jobID = runCatching {
+            dockhandJson.decodeFromString<ImagePullJobStartPayload>(text)
+        }.getOrNull()?.jobId
+        if (jobID.isNullOrEmpty()) throw DockhandServiceError.InvalidResponse
+
+        var job = fetchBackupJobObject(jobID)
+        while (job.string("status") == "running") {
+            delay(500)
+            job = fetchBackupJobObject(jobID)
+        }
+        if (job.string("status") == "error") {
+            val detail = job.obj("result").string("error")
+            throw DockhandServiceError.Message(detail ?: "Snapshots could not be loaded")
+        }
+        return DockhandDecoding.decodeBackupSnapshots(job["result"])
+    }
+
+    /**
+     * Starts a manual run as a background job. Requesting JSON would make the
+     * server hold the connection until the backup ends, so ask for the job id
+     * instead.
+     */
+    override suspend fun startBackupRun(configID: Int): String {
+        val request = jsonRequest("api/backup/configs/$configID/run", "POST")
+            .newBuilder()
+            .header("Accept", "*/*")
+            .build()
+        val (status, text) = executeText(request)
+        validateResponse(status, text)
+        val jobID = runCatching {
+            dockhandJson.decodeFromString<ImagePullJobStartPayload>(text)
+        }.getOrNull()?.jobId
+        if (jobID.isNullOrEmpty()) throw DockhandServiceError.InvalidResponse
+        return jobID
+    }
+
+    override suspend fun fetchBackupRunJob(id: String): BackupRunJob =
+        DockhandDecoding.decodeBackupRunJob(fetchBackupJobObject(id))
+
+    override suspend fun stopBackupRun(configID: Int, environmentID: Int) {
+        val (status, text) = executeText(
+            jsonRequest("api/backup/configs/$configID/stop", "POST", environmentID)
+        )
+        validateResponse(status, text)
+    }
+
+    private suspend fun fetchBackupJobObject(id: String): JsonObject {
+        val request = Request.Builder().url(requestUrl("api/jobs/$id")).get().build()
+        val (status, text) = executeText(request)
+        validateResponse(status, text)
+        return dockhandJson.parseToJsonElement(text) as? JsonObject
+            ?: throw DockhandServiceError.InvalidResponse
     }
 
     private suspend fun containerAction(

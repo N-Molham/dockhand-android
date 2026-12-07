@@ -230,4 +230,38 @@ class ChangelogTest {
             // expected
         }
     }
+
+    @Test
+    fun serverVersionSupportsOciImageLabelAndPrimitiveDockhand() {
+        val ociPayload = """
+            {
+              "docker": {"version": "27.1.0"},
+              "runtime": {
+                "ownContainer": {
+                  "labels": {"org.opencontainers.image.version": "1.0.50"}
+                }
+              }
+            }
+        """.trimIndent()
+        assertEquals("1.0.50", DockhandDecoding.decodeServerVersion(ociPayload))
+
+        assertEquals(
+            "1.0.48",
+            DockhandDecoding.decodeServerVersion("""{"dockhand":"1.0.48","docker":{"version":"27.1.0"}}""")
+        )
+    }
+
+    @Test
+    fun installedVersionBackfillsFromChangelogWhenReportedVersionMissing() {
+        val releases = listOf(
+            ChangelogEntry(version = "1.0.50", date = null, changes = emptyList()),
+            ChangelogEntry(version = "1.0.49", date = null, changes = emptyList())
+        )
+
+        assertEquals("1.0.50", DockhandChangelogSupport.installedVersion(null, releases))
+        assertEquals("1.0.50", DockhandChangelogSupport.installedVersion("  ", releases))
+        assertEquals("1.0.49", DockhandChangelogSupport.installedVersion("1.0.49", releases))
+        assertNull(DockhandChangelogSupport.installedVersion(null, emptyList()))
+        assertNull(DockhandChangelogSupport.installedVersion(null, null))
+    }
 }

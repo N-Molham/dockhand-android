@@ -12,6 +12,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pro.dockhand.mobile.api.BackupConfig
+import pro.dockhand.mobile.api.BackupDestination
+import pro.dockhand.mobile.api.BackupExecution
+import pro.dockhand.mobile.api.BackupRunJob
+import pro.dockhand.mobile.api.BackupSnapshot
 import pro.dockhand.mobile.api.ChangelogEntry
 import pro.dockhand.mobile.api.Container
 import pro.dockhand.mobile.api.ContainerActivitySnapshot
@@ -424,6 +429,25 @@ private class FakeDockhandApi(
     ): ContainerBatchUpdateStartResult = fail()
 
     override suspend fun fetchContainerBatchUpdateJob(id: String): ContainerBatchUpdateJobSnapshot = fail()
+
+    override suspend fun fetchBackupConfigs(environmentID: Int): List<BackupConfig>? = fail()
+
+    override suspend fun fetchBackupDestinations(environmentID: Int): List<BackupDestination> = fail()
+
+    override suspend fun testBackupDestination(id: Int, environmentID: Int): String? = fail()
+
+    override suspend fun fetchBackupExecutions(
+        configID: Int,
+        environmentID: Int
+    ): List<BackupExecution> = fail()
+
+    override suspend fun fetchBackupSnapshots(configID: Int): List<BackupSnapshot> = fail()
+
+    override suspend fun startBackupRun(configID: Int): String = fail()
+
+    override suspend fun fetchBackupRunJob(id: String): BackupRunJob = fail()
+
+    override suspend fun stopBackupRun(configID: Int, environmentID: Int): Unit = fail()
 
     override suspend fun createStack(
         name: String,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -197,12 +198,19 @@ fun DockhandApp(viewModel: AppViewModel) {
                         .fillMaxHeight(),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    val contentModifier = if (layoutMode == AppLayoutMode.LARGE) {
+                    val baseContentModifier = if (layoutMode == AppLayoutMode.LARGE) {
                         Modifier
                             .widthIn(max = AppLayoutMode.CONTENT_MAX_WIDTH)
                             .fillMaxSize()
                     } else {
                         Modifier.fillMaxSize()
+                    }
+                    val needsBottomInset =
+                        !imeVisible && !(layoutMode == AppLayoutMode.COMPACT && showNavigation)
+                    val contentModifier = if (needsBottomInset) {
+                        baseContentModifier.navigationBarsPadding()
+                    } else {
+                        baseContentModifier
                     }
 
                     if (showSettings) {

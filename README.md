@@ -22,6 +22,7 @@ Unofficial Android client for self-hosted [Dockhand](https://github.com/Finsys/d
 - Container detail: status, restart policy, PID, live stats when the API exposes them, bind mounts/volumes, networks and port bindings, labels with clickable reverse-proxy (Traefik/dockhand.url) links.
 - Stacks: searchable list, detail with container actions, start/stop/restart/down/redeploy (job progress, including Git stacks), compose and .env editing with YAML/`KEY=VALUE` validation, syntax highlighting and line numbers.
 - Images: list, inspect, pull with layer/byte progress, tag, delete, prune and scan.
+- Backups: schedules with last-run state, manual runs with live job progress and stop, recent executions, destination health tests and restic snapshots; creating configs, destinations and restores stay in the Dockhand web UI.
 
 ## Releases
 
