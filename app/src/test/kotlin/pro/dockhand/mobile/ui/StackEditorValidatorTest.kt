@@ -58,4 +58,62 @@ class StackEditorValidatorTest {
             StackEditorValidator.validateEnv("GOOD=1\nMISSING_SEPARATOR")
         }
     }
+
+    @Test
+    fun validNewStackPasses() {
+        StackEditorValidator.validateNewStack(
+            name = "web-stack",
+            compose = "services:\n  web:\n    image: nginx:latest\n",
+            env = "TAG=latest",
+            existingNames = listOf("other")
+        )
+    }
+
+    @Test
+    fun newStackNameMustBeDnsSafe() {
+        assertThrows(StackEditorValidationException::class.java) {
+            StackEditorValidator.validateNewStack(
+                name = "Web Stack",
+                compose = "services:\n  web:\n    image: nginx:latest\n",
+                env = "",
+                existingNames = emptyList()
+            )
+        }
+    }
+
+    @Test
+    fun newStackNameMustNotExistCaseInsensitively() {
+        assertThrows(StackEditorValidationException::class.java) {
+            StackEditorValidator.validateNewStack(
+                name = "web",
+                compose = "services:\n  web:\n    image: nginx:latest\n",
+                env = "",
+                existingNames = listOf("Web")
+            )
+        }
+    }
+
+    @Test
+    fun newStackComposeRequiresServicesMapping() {
+        assertThrows(StackEditorValidationException::class.java) {
+            StackEditorValidator.validateNewStack(
+                name = "web",
+                compose = "version: \"3\"\n",
+                env = "",
+                existingNames = emptyList()
+            )
+        }
+    }
+
+    @Test
+    fun newStackRejectsInvalidEnv() {
+        assertThrows(StackEditorValidationException::class.java) {
+            StackEditorValidator.validateNewStack(
+                name = "web",
+                compose = "services:\n  web:\n    image: nginx:latest\n",
+                env = "MISSING_SEPARATOR",
+                existingNames = emptyList()
+            )
+        }
+    }
 }

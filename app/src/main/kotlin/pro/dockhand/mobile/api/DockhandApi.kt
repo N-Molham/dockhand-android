@@ -15,6 +15,8 @@ interface DockhandApi {
     suspend fun startContainerUpdateCheck(environmentID: Int): ContainerUpdateCheckOperation
     suspend fun fetchContainerUpdateCheckJob(id: String): ContainerUpdateCheckJobSnapshot
     suspend fun updateContainers(ids: List<String>, environmentID: Int): ContainerBatchUpdateResponse
+    suspend fun startContainerBatchUpdateStream(ids: List<String>, environmentID: Int): ContainerBatchUpdateStartResult
+    suspend fun fetchContainerBatchUpdateJob(id: String): ContainerBatchUpdateJobSnapshot
     suspend fun fetchVolumes(environmentID: Int): List<VolumeSnapshot>
     suspend fun fetchNetworks(environmentID: Int): List<NetworkSnapshot>
     suspend fun fetchContainerActivity(environmentID: Int, limit: Int = 100): ContainerActivitySnapshot
@@ -38,6 +40,7 @@ interface DockhandApi {
     suspend fun restartContainer(containerID: String, environmentID: Int)
     suspend fun pauseContainer(containerID: String, environmentID: Int)
     suspend fun unpauseContainer(containerID: String, environmentID: Int)
+    suspend fun createStack(name: String, compose: String, environmentID: Int, envContent: String = "")
     suspend fun stackAction(action: StackAction, stackName: String, environmentID: Int)
     suspend fun redeployStack(stackName: String, environmentID: Int, options: StackDeployOptions)
     suspend fun startStackRedeploy(stackName: String, environmentID: Int, options: StackDeployOptions): StackRedeployStartResult

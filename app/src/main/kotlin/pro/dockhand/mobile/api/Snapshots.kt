@@ -205,7 +205,9 @@ data class ContainerBatchUpdateResult(
 data class ContainerBatchUpdateSummary(
     val total: Int = 0,
     val success: Int = 0,
-    val failed: Int = 0
+    val failed: Int = 0,
+    val blocked: Int = 0,
+    val skipped: Int = 0
 )
 
 @Serializable
@@ -214,6 +216,81 @@ data class ContainerBatchUpdateResponse(
     val results: List<ContainerBatchUpdateResult> = emptyList(),
     val summary: ContainerBatchUpdateSummary = ContainerBatchUpdateSummary()
 )
+
+@Serializable
+data class ContainerBatchUpdateProgress(
+    val type: String? = null,
+    @kotlinx.serialization.SerialName("containerId") val containerID: String? = null,
+    val containerName: String? = null,
+    val step: String? = null,
+    val message: String? = null,
+    val error: String? = null,
+    val pullStatus: String? = null,
+    val pullProgress: String? = null,
+    val summary: ContainerBatchUpdateSummary? = null
+) {
+    val isTerminalStep: Boolean get() = step in TERMINAL_STEPS
+
+    val isLogEvent: Boolean get() = type in LOG_TYPES
+
+    val displayMessage: String?
+        get() {
+            val stage = when (step) {
+                "pulling" -> "Pulling image…"
+                "scanning" -> "Scanning image…"
+                "stopping" -> "Stopping container…"
+                "removing" -> "Removing old container…"
+                "creating" -> "Recreating container…"
+                "starting" -> "Starting container…"
+                "done" -> "Container updated"
+                "failed" -> "Update failed"
+                "blocked" -> "Update blocked"
+                "skipped" -> "Update skipped"
+                else -> return message ?: error
+            }
+            return containerName?.let { "$it: $stage" } ?: stage
+        }
+
+    companion object {
+        val TERMINAL_STEPS = setOf("done", "failed", "blocked", "skipped")
+        val LOG_TYPES = setOf("pull_log", "scan_log", "complete")
+    }
+}
+
+@Serializable
+data class ContainerBatchUpdateJobLine(
+    val data: ContainerBatchUpdateProgress = ContainerBatchUpdateProgress()
+)
+
+@Serializable
+data class ContainerBatchUpdateJobResult(
+    val type: String? = null,
+    val error: String? = null,
+    val summary: ContainerBatchUpdateSummary? = null
+)
+
+@Serializable
+data class ContainerBatchUpdateJobSnapshot(
+    val status: String = "unknown",
+    val lines: List<ContainerBatchUpdateJobLine> = emptyList(),
+    val result: ContainerBatchUpdateJobResult? = null
+)
+
+data class ContainerBatchUpdateEvent(
+    val containerId: String,
+    val containerName: String,
+    val stage: String,
+    val terminal: Boolean,
+    val success: Boolean,
+    val error: String? = null
+)
+
+sealed interface ContainerBatchUpdateStartResult {
+    data class Job(val id: String) : ContainerBatchUpdateStartResult
+    data object Unsupported : ContainerBatchUpdateStartResult
+}
+
+class ContainerBatchUpdateUnconfirmedException(message: String) : Exception(message)
 
 @Serializable
 data class VolumeUsageSnapshot(

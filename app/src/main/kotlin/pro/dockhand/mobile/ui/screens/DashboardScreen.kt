@@ -1,5 +1,6 @@
 package pro.dockhand.mobile.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,16 +54,10 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import pro.dockhand.mobile.api.ContainerBatchUpdateResult
 import pro.dockhand.mobile.api.ContainerEventSnapshot
-import pro.dockhand.mobile.api.ContainerUpdateCheckOperation
-import pro.dockhand.mobile.api.ContainerUpdateCheckResult
 import pro.dockhand.mobile.api.DashboardEnvironmentSnapshot
 import pro.dockhand.mobile.api.DashboardHostSnapshot
-import pro.dockhand.mobile.api.DockhandApi
-import pro.dockhand.mobile.api.DockhandServiceError
 import pro.dockhand.mobile.api.Environment
 import pro.dockhand.mobile.api.NetworkSnapshot
 import pro.dockhand.mobile.api.PendingContainerUpdate
@@ -75,30 +70,18 @@ import pro.dockhand.mobile.ui.hostSummary
 import pro.dockhand.mobile.ui.localizedConnectionTypeLabel
 import pro.dockhand.mobile.ui.localizedCoresCountText
 
-private const val UPDATE_CHECK_TIMEOUT_MS = 30_000L
-private const val UPDATE_CHECK_POLL_MS = 500L
-
 private class DashboardScreenStore {
     var snapshot by mutableStateOf<DashboardEnvironmentSnapshot?>(null)
     var host by mutableStateOf<DashboardHostSnapshot?>(null)
     var isLoading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var lastUpdatedAt by mutableStateOf<Date?>(null)
-    var pendingUpdates by mutableStateOf<List<PendingContainerUpdate>>(emptyList())
-    var isCheckingUpdates by mutableStateOf(false)
-    var isUpdatingContainers by mutableStateOf(false)
-    var isLoadingUpdates by mutableStateOf(false)
-    var hasCompletedCheck by mutableStateOf(false)
-    var updateCheckProgress by mutableStateOf<Float?>(null)
-    var updateCheckChecked by mutableStateOf<Int?>(null)
-    var updateCheckTotal by mutableStateOf<Int?>(null)
-    var updateResults by mutableStateOf<List<ContainerBatchUpdateResult>>(emptyList())
-    var operationMessage by mutableStateOf<String?>(null)
     var volumes by mutableStateOf<List<VolumeSnapshot>>(emptyList())
     var networks by mutableStateOf<List<NetworkSnapshot>>(emptyList())
     var events by mutableStateOf<List<ContainerEventSnapshot>>(emptyList())
     var eventTotal by mutableIntStateOf(0)
     var stacks by mutableStateOf<List<StackSummary>>(emptyList())
+    val updates = ContainerUpdatesStore()
 
     private var loadedEnvironmentId: Int? = null
 
@@ -106,6 +89,7 @@ private class DashboardScreenStore {
         val service = viewModel.service()
         if (service == null || environmentId == null) {
             reset()
+            updates.clear()
             return
         }
         if (loadedEnvironmentId != environmentId) {
@@ -124,7 +108,11 @@ private class DashboardScreenStore {
                 if (hostError is CancellationException) throw hostError
                 null
             }
-            loadUpdates(service, environmentId)
+            coroutineScope {
+                val loadedStacks = async { service.fetchStacks(environmentId) }
+                updates.load(viewModel, environmentId)
+                stacks = loadedStacks.await()
+            }
         } catch (loadError: Throwable) {
             if (loadError is CancellationException) throw loadError
             error = loadError.dockhandUserFacingMessage
@@ -134,112 +122,6 @@ private class DashboardScreenStore {
             }
         } finally {
             isLoading = false
-        }
-    }
-
-    private suspend fun loadUpdates(service: DockhandApi, environmentId: Int) {
-        isLoadingUpdates = true
-        try {
-            coroutineScope {
-                val updates = async { service.fetchPendingContainerUpdates(environmentId) }
-                val loadedStacks = async { service.fetchStacks(environmentId) }
-                pendingUpdates = updates.await()
-                    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.containerName })
-                stacks = loadedStacks.await()
-            }
-        } catch (updatesError: Throwable) {
-            if (updatesError is CancellationException) throw updatesError
-            error = updatesError.dockhandUserFacingMessage
-        } finally {
-            isLoadingUpdates = false
-        }
-    }
-
-    suspend fun checkForUpdates(viewModel: AppViewModel, environmentId: Int?) {
-        val service = viewModel.service() ?: return
-        if (environmentId == null) return
-        isCheckingUpdates = true
-        updateCheckProgress = null
-        updateCheckChecked = null
-        updateCheckTotal = null
-        operationMessage = null
-        error = null
-        try {
-            val result = when (val operation = service.startContainerUpdateCheck(environmentId)) {
-                is ContainerUpdateCheckOperation.Job -> watchUpdateCheckJob(service, operation.id)
-                is ContainerUpdateCheckOperation.Completed -> operation.result
-            }
-            updateCheckProgress = 1f
-            updateCheckChecked = result.total
-            updateCheckTotal = result.total
-            hasCompletedCheck = true
-            operationMessage = "${result.updatesFound} updates found after checking ${result.total} containers"
-            loadUpdates(service, environmentId)
-        } catch (checkError: Throwable) {
-            if (checkError is CancellationException) throw checkError
-            error = checkError.dockhandUserFacingMessage
-        } finally {
-            isCheckingUpdates = false
-        }
-    }
-
-    private suspend fun watchUpdateCheckJob(service: DockhandApi, jobId: String): ContainerUpdateCheckResult {
-        val deadline = System.currentTimeMillis() + UPDATE_CHECK_TIMEOUT_MS
-        var cursor = 0
-        while (true) {
-            val jobSnapshot = service.fetchContainerUpdateCheckJob(jobId)
-            if (cursor < jobSnapshot.lines.size) {
-                jobSnapshot.lines.drop(cursor).forEach { line ->
-                    val checked = line.data.checked
-                    val total = line.data.total
-                    if (checked != null && total != null && total > 0) {
-                        updateCheckProgress = (checked.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                        updateCheckChecked = checked
-                        updateCheckTotal = total
-                    }
-                }
-                cursor = jobSnapshot.lines.size
-            }
-            if (jobSnapshot.status != "running") {
-                if (jobSnapshot.status == "error") {
-                    throw DockhandServiceError.Message("Update check failed")
-                }
-                return jobSnapshot.result ?: throw DockhandServiceError.Message("Update check failed")
-            }
-            if (System.currentTimeMillis() >= deadline) {
-                throw DockhandServiceError.Message("Update check timed out")
-            }
-            delay(UPDATE_CHECK_POLL_MS)
-        }
-    }
-
-    suspend fun updateContainers(
-        updates: List<PendingContainerUpdate>,
-        viewModel: AppViewModel,
-        environmentId: Int?
-    ) {
-        val service = viewModel.service() ?: return
-        if (environmentId == null || updates.isEmpty()) return
-        isUpdatingContainers = true
-        updateResults = emptyList()
-        operationMessage = null
-        error = null
-        try {
-            val response = service.updateContainers(updates.map { it.containerID }, environmentId)
-            val updatedIds = updates.map { it.containerID }.toSet()
-            pendingUpdates = pendingUpdates.filterNot { it.containerID in updatedIds }
-            updateResults = response.results
-            operationMessage = if (response.summary.failed > 0) {
-                "${response.summary.success} updated, ${response.summary.failed} failed"
-            } else {
-                "${response.summary.success} containers updated"
-            }
-            loadUpdates(service, environmentId)
-        } catch (updateError: Throwable) {
-            if (updateError is CancellationException) throw updateError
-            error = updateError.dockhandUserFacingMessage
-        } finally {
-            isUpdatingContainers = false
         }
     }
 
@@ -290,18 +172,11 @@ private class DashboardScreenStore {
         host = null
         lastUpdatedAt = null
         error = null
-        pendingUpdates = emptyList()
         stacks = emptyList()
         volumes = emptyList()
         networks = emptyList()
         events = emptyList()
         eventTotal = 0
-        operationMessage = null
-        updateCheckProgress = null
-        updateCheckChecked = null
-        updateCheckTotal = null
-        updateResults = emptyList()
-        hasCompletedCheck = false
     }
 }
 
@@ -318,9 +193,14 @@ fun DashboardScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var volumesExpanded by remember { mutableStateOf(false) }
     var networksExpanded by remember { mutableStateOf(false) }
     var eventsExpanded by remember { mutableStateOf(false) }
+    var showAvailableUpdates by remember { mutableStateOf(false) }
 
     LaunchedEffect(appState.selectedProfileId, environmentId, appState.dashboardRefreshRevision) {
         store.load(viewModel, environmentId)
+    }
+
+    BackHandler(enabled = showAvailableUpdates) {
+        showAvailableUpdates = false
     }
 
     if (environment == null) {
@@ -330,6 +210,18 @@ fun DashboardScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                 "Add a Dockhand server to start switching environments."
             } else {
                 "Configure Dockhand in Settings or refresh the environment list."
+            },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (showAvailableUpdates) {
+        AvailableUpdatesScreen(
+            viewModel = viewModel,
+            onBack = {
+                showAvailableUpdates = false
+                viewModel.requestDashboardRefresh()
             },
             modifier = modifier
         )
@@ -356,8 +248,9 @@ fun DashboardScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             InventoryCard(snapshot, store.host)
             PendingUpdatesCard(
                 store = store,
-                onCheck = { coroutineScope.launch { store.checkForUpdates(viewModel, environmentId) } },
-                onUpdate = { pendingConfirmation = it }
+                onCheck = { coroutineScope.launch { store.updates.checkForUpdates(viewModel, environmentId) } },
+                onUpdate = { pendingConfirmation = it },
+                onOpen = { showAvailableUpdates = true }
             )
             ExpandableSection(
                 title = "Volumes",
@@ -443,7 +336,7 @@ fun DashboardScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
                     onClick = {
                         val selected = pendingConfirmation
                         pendingConfirmation = emptyList()
-                        coroutineScope.launch { store.updateContainers(selected, viewModel, environmentId) }
+                        coroutineScope.launch { store.updates.updateContainers(selected, viewModel, environmentId) }
                     }
                 ) {
                     Text("Update $count containers")
@@ -761,8 +654,10 @@ private fun InventoryTile(title: String, value: String, detail: String, modifier
 private fun PendingUpdatesCard(
     store: DashboardScreenStore,
     onCheck: () -> Unit,
-    onUpdate: (List<PendingContainerUpdate>) -> Unit
+    onUpdate: (List<PendingContainerUpdate>) -> Unit,
+    onOpen: () -> Unit
 ) {
+    val updates = store.updates
     Card(Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -770,97 +665,59 @@ private fun PendingUpdatesCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Updates",
+                    text = "Available Updates",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f)
                 )
-                if (store.pendingUpdates.isNotEmpty()) {
-                    SecondaryText("${store.pendingUpdates.size} pending")
+                TextButton(
+                    onClick = onOpen,
+                    enabled = !updates.isUpdatingContainers
+                ) {
+                    Text("View all")
                 }
             }
-            val busy = store.isCheckingUpdates || store.isUpdatingContainers
+            if (updates.pendingUpdates.isNotEmpty()) {
+                SecondaryText("${updates.pendingUpdates.size} pending")
+            }
+            val busy = updates.isCheckingUpdates || updates.isUpdatingContainers
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onCheck, enabled = !busy) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Check for updates")
                 }
-                if (store.pendingUpdates.isNotEmpty()) {
-                    OutlinedButton(onClick = { onUpdate(store.pendingUpdates) }, enabled = !busy) {
+                if (updates.pendingUpdates.isNotEmpty()) {
+                    OutlinedButton(onClick = { onUpdate(updates.pendingUpdates) }, enabled = !busy) {
                         Text("Update all")
                     }
                 }
             }
-            if (store.isCheckingUpdates) {
-                val progress = store.updateCheckProgress
+            if (updates.isCheckingUpdates) {
+                val progress = updates.updateCheckProgress
                 if (progress != null) {
                     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                val checked = store.updateCheckChecked
-                val total = store.updateCheckTotal
+                val checked = updates.updateCheckChecked
+                val total = updates.updateCheckTotal
                 if (checked != null && total != null) {
                     SecondaryText("$checked / $total containers checked")
                 }
             }
-            if (store.isUpdatingContainers) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CircularProgressIndicator(Modifier.size(18.dp))
-                    SecondaryText("Updating containers")
-                }
-            }
-            store.operationMessage?.let { message -> SecondaryText(message) }
-            if (store.updateResults.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    store.updateResults.forEach { result ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (result.success) Icons.Default.CheckCircle else Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = if (result.success) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = result.containerName,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (!result.success) {
-                                Text(
-                                    text = result.error ?: "Update failed",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (store.pendingUpdates.isEmpty() && !store.isCheckingUpdates && !store.isLoadingUpdates) {
+            ContainerUpdateProgressBlock(updates)
+            ContainerUpdateStatusBlock(updates)
+            if (updates.pendingUpdates.isEmpty() && !updates.isCheckingUpdates && !updates.isLoadingUpdates) {
                 SecondaryText(
-                    if (store.hasCompletedCheck) {
+                    if (updates.hasCompletedCheck) {
                         "No updates found in the last check"
                     } else {
                         "Pending updates not loaded yet. Use Check for updates."
                     }
                 )
             }
-            store.pendingUpdates.forEach { update ->
+            updates.pendingUpdates.forEach { update ->
+                val stage = updates.batchEvents.firstOrNull { it.containerId == update.containerID }
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -874,9 +731,15 @@ private fun PendingUpdatesCard(
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f)
                         )
-                        if (store.isUpdatingContainers) {
-                            CircularProgressIndicator(Modifier.size(14.dp))
-                            SecondaryText("Updating")
+                        if (updates.isUpdatingContainers) {
+                            if (stage != null && stage.terminal) {
+                                SecondaryText(containerUpdateStageLabel(stage.stage))
+                            } else {
+                                CircularProgressIndicator(Modifier.size(14.dp))
+                                SecondaryText(
+                                    stage?.let { containerUpdateStageLabel(it.stage) } ?: "Updating"
+                                )
+                            }
                         }
                     }
                     Text(

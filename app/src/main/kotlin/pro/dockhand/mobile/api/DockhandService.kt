@@ -141,6 +141,40 @@ class DockhandService(
         return dockhandJson.decodeFromString<ContainerBatchUpdateResponse>(response.toString())
     }
 
+    override suspend fun startContainerBatchUpdateStream(
+        ids: List<String>,
+        environmentID: Int
+    ): ContainerBatchUpdateStartResult {
+        if (ids.isEmpty()) throw DockhandServiceError.InvalidResponse
+        val body = buildJsonObject {
+            putJsonArray("containerIds") { ids.forEach { add(it) } }
+        }
+        val (status, text) = executeText(
+            jsonRequest(
+                "api/containers/batch-update-stream",
+                "POST",
+                environmentID,
+                body = body.toString()
+            )
+        )
+        if (status == 404 || status == 405) return ContainerBatchUpdateStartResult.Unsupported
+        validateResponse(status, text)
+        val jobID = runCatching {
+            dockhandJson.decodeFromString<ImagePullJobStartPayload>(text)
+        }.getOrNull()?.jobId
+        if (jobID.isNullOrEmpty()) throw DockhandServiceError.InvalidResponse
+        return ContainerBatchUpdateStartResult.Job(jobID)
+    }
+
+    override suspend fun fetchContainerBatchUpdateJob(id: String): ContainerBatchUpdateJobSnapshot {
+        val request = Request.Builder().url(requestUrl("api/jobs/$id")).get().build()
+        val (status, text) = executeText(request)
+        validateResponse(status, text)
+        return runCatching {
+            dockhandJson.decodeFromString<ContainerBatchUpdateJobSnapshot>(text)
+        }.getOrElse { throw DockhandServiceError.InvalidResponse }
+    }
+
     override suspend fun fetchVolumes(environmentID: Int): List<VolumeSnapshot> =
         DockhandDecoding.decodeVolumes(performJsonArrayText("api/volumes", "GET", environmentID))
 
@@ -413,6 +447,30 @@ class DockhandService(
 
     override suspend fun unpauseContainer(containerID: String, environmentID: Int) =
         containerAction("unpause", containerID, environmentID)
+
+    override suspend fun createStack(
+        name: String,
+        compose: String,
+        environmentID: Int,
+        envContent: String
+    ) {
+        val body = buildJsonObject {
+            put("name", name)
+            put("compose", compose)
+            put("rawEnvContent", envContent)
+            put("start", false)
+        }
+        val response = performJsonObject(
+            "api/stacks",
+            "POST",
+            environmentID,
+            body = body.toString()
+        )
+        if (response.bool("success") == true) return
+        val error = response.string("error")
+        if (!error.isNullOrEmpty()) throw DockhandServiceError.Message(error)
+        throw DockhandServiceError.Message("Failed to create stack")
+    }
 
     override suspend fun stackAction(action: StackAction, stackName: String, environmentID: Int) {
         val response = performJsonObject(

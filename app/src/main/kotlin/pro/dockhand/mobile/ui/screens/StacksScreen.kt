@@ -431,6 +431,49 @@ private class StacksScreenStore {
         }
     }
 
+    suspend fun createStack(
+        name: String,
+        compose: String,
+        envContent: String,
+        viewModel: AppViewModel,
+        environmentId: Int?
+    ): Boolean {
+        val service = viewModel.service() ?: return false
+        if (environmentId == null) return false
+        val trimmedName = name.trim()
+        try {
+            StackEditorValidator.validateNewStack(
+                trimmedName,
+                compose,
+                envContent,
+                stacks.map { it.name }
+            )
+        } catch (validationError: StackEditorValidationException) {
+            saveMessage = validationError.message
+            saveMessageIsError = true
+            return false
+        }
+        isSaving = true
+        saveMessage = null
+        saveMessageIsError = false
+        error = null
+        try {
+            service.createStack(trimmedName, compose, environmentId, envContent)
+            actionMessage = "$trimmedName created"
+            actionMessageOwner = trimmedName
+            viewModel.requestDashboardRefresh()
+            load(viewModel, environmentId)
+            return true
+        } catch (createError: Throwable) {
+            if (createError is CancellationException) throw createError
+            saveMessage = createError.dockhandUserFacingMessage
+            saveMessageIsError = true
+            return false
+        } finally {
+            isSaving = false
+        }
+    }
+
     fun stackNamed(name: String): StackSummary? = stacks.firstOrNull { it.name == name }
 
     fun actionMessageFor(stackName: String): String? =
@@ -472,6 +515,7 @@ fun StacksScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
     val environmentId = environment?.id
     var selectedStackName by remember { mutableStateOf<String?>(null) }
     var editorOpen by remember { mutableStateOf(false) }
+    var creatingStack by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(appState.selectedProfileId, environmentId, appState.dashboardRefreshRevision) {
@@ -500,15 +544,30 @@ fun StacksScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         store.loadDocument(viewModel, name, environmentId)
     }
 
-    BackHandler(enabled = selectedStack != null) {
-        if (editorOpen) {
-            editorOpen = false
-        } else {
-            selectedStackName = null
+    BackHandler(enabled = creatingStack || selectedStack != null) {
+        when {
+            creatingStack -> if (!store.isSaving && !store.isRedeploying) creatingStack = false
+            editorOpen -> editorOpen = false
+            else -> selectedStackName = null
         }
     }
 
-    if (selectedStack != null) {
+    if (creatingStack) {
+        StackCreateScreen(
+            viewModel = viewModel,
+            store = store,
+            environmentId = environmentId,
+            environmentName = environment.name,
+            isCurrentScope = viewModel.isCurrentScope(scope),
+            onClose = { creatingStack = false },
+            onCreated = { name ->
+                creatingStack = false
+                editorOpen = false
+                selectedStackName = name
+            },
+            modifier = modifier
+        )
+    } else if (selectedStack != null) {
         if (editorOpen) {
             StackEditor(
                 store = store,
@@ -545,6 +604,7 @@ fun StacksScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
         StackList(
             store = store,
             selectedName = null,
+            onCreate = { creatingStack = true },
             onSelect = {
                 editorOpen = false
                 selectedStackName = it
@@ -558,6 +618,7 @@ fun StacksScreen(viewModel: AppViewModel, modifier: Modifier = Modifier) {
 private fun StackList(
     store: StacksScreenStore,
     selectedName: String?,
+    onCreate: () -> Unit,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -582,6 +643,10 @@ private fun StackList(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         store.error?.let { message -> StackErrorCard(message) }
+
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Text("Create stack")
+        }
 
         OutlinedTextField(
             value = searchQuery,
@@ -626,6 +691,9 @@ private fun StackList(
                 StackSecondaryText(
                     if (stateFilter == null) "No stacks" else "No stacks in $stateFilter"
                 )
+                Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+                    Text("Create stack")
+                }
             }
 
             else -> {
@@ -1277,6 +1345,253 @@ private fun StackEditor(
 }
 
 private const val HIGHLIGHT_DEBOUNCE_MS = 80L
+
+@Composable
+private fun StackCreateScreen(
+    viewModel: AppViewModel,
+    store: StacksScreenStore,
+    environmentId: Int?,
+    environmentName: String,
+    isCurrentScope: Boolean,
+    onClose: () -> Unit,
+    onCreated: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var composeText by remember { mutableStateOf("services:\n  app:\n    image: nginx:alpine\n") }
+    var envText by remember { mutableStateOf("") }
+    var activePane by remember { mutableIntStateOf(0) }
+    var pullOption by remember { mutableStateOf(true) }
+    var buildOption by remember { mutableStateOf(false) }
+    var forceRecreateOption by remember { mutableStateOf(false) }
+    var awaitingDeploy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        store.saveMessage = null
+        store.saveMessageIsError = false
+        store.clearRedeployState()
+    }
+
+    val trimmedName = name.trim()
+    val validationMessage = remember(trimmedName, composeText, envText, store.stacks) {
+        runCatching {
+            StackEditorValidator.validateNewStack(
+                trimmedName,
+                composeText,
+                envText,
+                store.stacks.map { it.name }
+            )
+        }.exceptionOrNull()?.message
+    }
+    val canSubmit = isCurrentScope &&
+        trimmedName.isNotEmpty() &&
+        validationMessage == null &&
+        !store.isSaving &&
+        !store.isRedeploying &&
+        !awaitingDeploy
+
+    LaunchedEffect(awaitingDeploy, store.isRedeploying, store.redeployStatus) {
+        if (awaitingDeploy && !store.isRedeploying && store.redeployStatus == StackRedeployStatus.COMPLETE) {
+            onCreated(trimmedName)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose, enabled = !store.isSaving && !store.isRedeploying) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Create stack", style = MaterialTheme.typography.titleLarge)
+                StackSecondaryText(environmentName)
+            }
+        }
+
+        if (!isCurrentScope) {
+            StackWarningCard("The server or environment changed. Close this form and try again.")
+        }
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Stack name") },
+            placeholder = { Text("my-stack") },
+            singleLine = true,
+            enabled = !store.isSaving && !store.isRedeploying,
+            supportingText = {
+                Text(
+                    if (trimmedName.isEmpty() || validationMessage == null) {
+                        "Use lowercase letters, numbers, hyphens or underscores. Start with a letter or number."
+                    } else {
+                        validationMessage
+                    }
+                )
+            }
+        )
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = activePane == 0,
+                onClick = { activePane = 0 },
+                label = { Text("Compose") }
+            )
+            FilterChip(
+                selected = activePane == 1,
+                onClick = { activePane = 1 },
+                label = { Text(".env") }
+            )
+            if (activePane == 1) {
+                StackSecondaryText("Optional. Add variables used by your Compose file.")
+            }
+        }
+
+        val editorTextStyle = MaterialTheme.typography.bodySmall.copy(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            lineHeight = 18.sp
+        )
+        val editorVerticalScroll = rememberScrollState()
+        val editorHorizontalScroll = rememberScrollState()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline,
+                    shape = RoundedCornerShape(4.dp)
+                )
+                .padding(10.dp)
+        ) {
+            BasicTextField(
+                value = if (activePane == 0) composeText else envText,
+                onValueChange = { updated ->
+                    if (activePane == 0) composeText = updated else envText = updated
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(editorVerticalScroll)
+                    .horizontalScroll(editorHorizontalScroll),
+                textStyle = editorTextStyle,
+                readOnly = store.isSaving || store.isRedeploying || !isCurrentScope
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Deployment options", style = MaterialTheme.typography.labelLarge)
+            ToggleRow("Pull images", pullOption, { pullOption = it })
+            ToggleRow("Build images", buildOption, { buildOption = it })
+            ToggleRow("Force recreate", forceRecreateOption, { forceRecreateOption = it })
+        }
+
+        store.saveMessage?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (store.saveMessageIsError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    coroutineScope.launch {
+                        if (store.createStack(trimmedName, composeText, envText, viewModel, environmentId)) {
+                            onCreated(trimmedName)
+                        }
+                    }
+                },
+                enabled = canSubmit,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Create", maxLines = 1)
+            }
+            Button(
+                onClick = {
+                    awaitingDeploy = true
+                    coroutineScope.launch {
+                        if (!store.createStack(trimmedName, composeText, envText, viewModel, environmentId)) {
+                            awaitingDeploy = false
+                            return@launch
+                        }
+                        val created = store.stackNamed(trimmedName)
+                        if (created == null) {
+                            awaitingDeploy = false
+                            onCreated(trimmedName)
+                            return@launch
+                        }
+                        store.redeploy(
+                            created,
+                            viewModel,
+                            environmentId,
+                            StackDeployOptions(
+                                pull = pullOption,
+                                build = buildOption,
+                                forceRecreate = forceRecreateOption
+                            )
+                        )
+                    }
+                },
+                enabled = canSubmit,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Create and deploy", maxLines = 1)
+            }
+        }
+    }
+
+    if (awaitingDeploy && (store.isRedeploying || store.redeployStatus != StackRedeployStatus.IDLE)) {
+        StackRedeployDialog(
+            store = store,
+            stack = store.stackNamed(trimmedName) ?: StackSummary(name = trimmedName, status = "unknown"),
+            pullOption = pullOption,
+            buildOption = buildOption,
+            forceRecreateOption = forceRecreateOption,
+            onPullOptionChange = { pullOption = it },
+            onBuildOptionChange = { buildOption = it },
+            onForceRecreateOptionChange = { forceRecreateOption = it },
+            onDeploy = {
+                val created = store.stackNamed(trimmedName)
+                if (created != null) {
+                    coroutineScope.launch {
+                        store.redeploy(
+                            created,
+                            viewModel,
+                            environmentId,
+                            StackDeployOptions(
+                                pull = pullOption,
+                                build = buildOption,
+                                forceRecreate = forceRecreateOption
+                            )
+                        )
+                    }
+                }
+            },
+            onDismiss = {
+                awaitingDeploy = false
+                store.clearRedeployState()
+            }
+        )
+    }
+}
 
 @Composable
 private fun StackRedeployDialog(

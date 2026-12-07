@@ -14,7 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pro.dockhand.mobile.api.Container
 import pro.dockhand.mobile.api.ContainerActivitySnapshot
+import pro.dockhand.mobile.api.ContainerBatchUpdateJobSnapshot
 import pro.dockhand.mobile.api.ContainerBatchUpdateResponse
+import pro.dockhand.mobile.api.ContainerBatchUpdateStartResult
 import pro.dockhand.mobile.api.ContainerLogEvent
 import pro.dockhand.mobile.api.ContainerLogsDocument
 import pro.dockhand.mobile.api.ContainerShellDetectionResult
@@ -410,6 +412,20 @@ private class FakeDockhandApi(
         ids: List<String>,
         environmentID: Int
     ): ContainerBatchUpdateResponse = fail()
+
+    override suspend fun startContainerBatchUpdateStream(
+        ids: List<String>,
+        environmentID: Int
+    ): ContainerBatchUpdateStartResult = fail()
+
+    override suspend fun fetchContainerBatchUpdateJob(id: String): ContainerBatchUpdateJobSnapshot = fail()
+
+    override suspend fun createStack(
+        name: String,
+        compose: String,
+        environmentID: Int,
+        envContent: String
+    ): Unit = fail()
 
     override suspend fun fetchVolumes(environmentID: Int): List<VolumeSnapshot> = fail()
 
