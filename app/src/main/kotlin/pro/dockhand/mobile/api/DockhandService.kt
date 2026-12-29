@@ -294,6 +294,11 @@ class DockhandService(
             )
         )
         val builder = Request.Builder().url(url).get()
+        customHeaders.forEach { (name, value) ->
+            if (name.isNotBlank() && !name.equals("Authorization", ignoreCase = true)) {
+                builder.header(name, value)
+            }
+        }
         if (token.isNotEmpty()) {
             builder.header("Authorization", "Bearer $token")
         }

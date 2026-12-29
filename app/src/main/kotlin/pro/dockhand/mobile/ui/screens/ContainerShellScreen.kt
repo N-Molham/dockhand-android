@@ -68,6 +68,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import pro.dockhand.mobile.api.Container
+import pro.dockhand.mobile.api.DockhandServiceError
 import pro.dockhand.mobile.api.ContainerShellInfo
 import pro.dockhand.mobile.app.AppViewModel
 import pro.dockhand.mobile.app.DockhandConnectionScope
@@ -569,7 +570,12 @@ private class OkHttpShellWebSocket(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            listener?.onFailure(t)
+            val failure = if (response != null) {
+                DockhandServiceError.UnexpectedStatus(response.code)
+            } else {
+                t
+            }
+            listener?.onFailure(failure)
         }
     }
 

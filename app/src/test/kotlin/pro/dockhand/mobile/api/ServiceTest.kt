@@ -219,4 +219,21 @@ class ServiceTest {
         assertEquals(2, snapshot.result?.updatesFound)
         assertEquals("/api/jobs/job-1", server.takeRequest().url.encodedPath)
     }
+
+    @Test
+    fun shellRequestCarriesAuthorizationAndCustomHeaders() {
+        val request = service(
+            token = "  dh_secret\n",
+            customHeaders = mapOf("X-Gateway" to "abc", "CF-Access-Token" to "xyz")
+        ).makeContainerShellRequest("abc123", 4, "/bin/sh", "root")
+
+        assertEquals("http", request.url.scheme)
+        assertEquals("/api/containers/abc123/exec", request.url.encodedPath)
+        assertEquals("/bin/sh", request.url.queryParameter("shell"))
+        assertEquals("root", request.url.queryParameter("user"))
+        assertEquals("4", request.url.queryParameter("envId"))
+        assertEquals("Bearer dh_secret", request.header("Authorization"))
+        assertEquals("abc", request.header("X-Gateway"))
+        assertEquals("xyz", request.header("CF-Access-Token"))
+    }
 }
