@@ -17,6 +17,7 @@ interface PreferencesRepository {
     val selectedProfileId: Flow<String?>
     val dashboardAutoRefresh: Flow<Boolean>
     val showServerPickerInHeader: Flow<Boolean>
+    val useDynamicColor: Flow<Boolean>
 
     suspend fun loadProfiles(): List<ServerProfile>
     suspend fun saveProfiles(profiles: List<ServerProfile>)
@@ -36,6 +37,8 @@ interface PreferencesRepository {
     suspend fun setDashboardAutoRefresh(enabled: Boolean)
     suspend fun loadShowServerPickerInHeader(): Boolean
     suspend fun setShowServerPickerInHeader(enabled: Boolean)
+    suspend fun loadUseDynamicColor(): Boolean
+    suspend fun setUseDynamicColor(enabled: Boolean)
     suspend fun loadShellPreference(key: String): String?
     suspend fun setShellPreference(key: String, value: String)
     suspend fun loadCustomShellUsers(): List<String>
@@ -57,6 +60,9 @@ class DataStorePreferencesRepository(
 
     override val showServerPickerInHeader: Flow<Boolean> =
         dataStore.data.map { preferences -> preferences[SHOW_SERVER_PICKER_IN_HEADER] ?: true }
+
+    override val useDynamicColor: Flow<Boolean> =
+        dataStore.data.map { preferences -> preferences[USE_DYNAMIC_COLOR] ?: false }
 
     override suspend fun loadProfiles(): List<ServerProfile> =
         decodeProfiles(dataStore.data.first()[PROFILES])
@@ -145,6 +151,13 @@ class DataStorePreferencesRepository(
         dataStore.edit { preferences -> preferences[SHOW_SERVER_PICKER_IN_HEADER] = enabled }
     }
 
+    override suspend fun loadUseDynamicColor(): Boolean =
+        dataStore.data.first()[USE_DYNAMIC_COLOR] ?: false
+
+    override suspend fun setUseDynamicColor(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[USE_DYNAMIC_COLOR] = enabled }
+    }
+
     override suspend fun loadShellPreference(key: String): String? =
         dataStore.data.first()[stringPreferencesKey(key)]
 
@@ -185,6 +198,7 @@ class DataStorePreferencesRepository(
         val CUSTOM_SHELL_USERS = stringPreferencesKey("shell.customUsers")
         val DASHBOARD_AUTO_REFRESH = booleanPreferencesKey("dashboard.autoRefresh")
         val SHOW_SERVER_PICKER_IN_HEADER = booleanPreferencesKey("header.showServerPicker")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("theme.dynamicColor")
         val PROFILES_SERIALIZER = ListSerializer(ServerProfile.serializer())
     }
 }

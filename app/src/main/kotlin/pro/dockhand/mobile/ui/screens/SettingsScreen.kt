@@ -285,7 +285,9 @@ fun SettingsScreen(viewModel: AppViewModel, onClose: () -> Unit, modifier: Modif
 
         AppearanceCard(
             showServerPickerInHeader = state.showServerPickerInHeader,
-            onShowServerPickerInHeaderChange = { viewModel.setShowServerPickerInHeaderInScope(it) }
+            onShowServerPickerInHeaderChange = { viewModel.setShowServerPickerInHeaderInScope(it) },
+            useDynamicColor = state.useDynamicColor,
+            onUseDynamicColorChange = { viewModel.setUseDynamicColorInScope(it) }
         )
 
         ActiveServerCard(
@@ -500,11 +502,36 @@ private fun BackupTransferCard(
 @Composable
 private fun AppearanceCard(
     showServerPickerInHeader: Boolean,
-    onShowServerPickerInHeaderChange: (Boolean) -> Unit
+    onShowServerPickerInHeaderChange: (Boolean) -> Unit,
+    useDynamicColor: Boolean,
+    onUseDynamicColorChange: (Boolean) -> Unit
 ) {
+    val dynamicSupported = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text("Use Material You colors", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (dynamicSupported) {
+                            "Follows your wallpaper colors instead of the Dockhand brand palette."
+                        } else {
+                            "Requires Android 12 or newer. Using the Dockhand brand palette."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = useDynamicColor && dynamicSupported,
+                    enabled = dynamicSupported,
+                    onCheckedChange = onUseDynamicColorChange
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(
                     modifier = Modifier.weight(1f),

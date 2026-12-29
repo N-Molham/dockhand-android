@@ -1,6 +1,10 @@
 package pro.dockhand.mobile.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -90,12 +94,24 @@ private fun types(base: Typography) = Typography(
 
 private val DockhandTypography = types(Typography())
 
+object DockhandThemePolicy {
+    fun useDynamicColor(enabled: Boolean, sdkInt: Int): Boolean =
+        enabled && sdkInt >= Build.VERSION_CODES.S
+}
+
 @Composable
 fun DockhandTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColors else LightColors
+    val context = LocalContext.current
+    val useDynamic = DockhandThemePolicy.useDynamicColor(dynamicColor, Build.VERSION.SDK_INT)
+    val colorScheme = if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (darkTheme) DarkColors else LightColors
+    }
     MaterialTheme(
         colorScheme = colorScheme,
         shapes = DockhandShapes,

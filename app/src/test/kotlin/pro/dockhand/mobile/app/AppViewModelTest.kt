@@ -329,6 +329,18 @@ class AppViewModelTest {
         }
         error("Condition not met within ${timeoutMillis}ms")
     }
+    @Test
+    fun dynamicColorPreferenceDefaultsOffAndPersists() = runTest {
+        seedProfile()
+        val viewModel = createViewModel(this)
+        waitUntilCondition { viewModel.state.value.serverProfiles.isNotEmpty() }
+        assertEquals(false, viewModel.state.value.useDynamicColor)
+
+        viewModel.setUseDynamicColor(true)
+
+        assertEquals(true, viewModel.state.value.useDynamicColor)
+        assertEquals(true, preferences.loadUseDynamicColor())
+    }
 }
 
 private class InMemoryPreferencesRepository : PreferencesRepository {
@@ -342,10 +354,12 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     private val hostSnapshots = mutableMapOf<String, String>()
     private val snapshotTimestamps = mutableMapOf<String, Long>()
     private val shellPreferences = mutableMapOf<String, String>()
+    private var dynamicColor = false
     private var customUsers: List<String> = emptyList()
 
     override val serverProfiles: Flow<List<ServerProfile>> = profilesFlow
     override val selectedProfileId: Flow<String?> = selectedProfileFlow
+    override val useDynamicColor: Flow<Boolean> = MutableStateFlow(false)
     override val dashboardAutoRefresh: Flow<Boolean> = autoRefreshFlow
     override val showServerPickerInHeader: Flow<Boolean> = showServerPickerFlow
 
@@ -404,6 +418,12 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     override suspend fun loadCustomShellUsers(): List<String> = customUsers
     override suspend fun saveCustomShellUsers(users: List<String>) {
         customUsers = users
+    }
+
+    override suspend fun loadUseDynamicColor(): Boolean = dynamicColor
+
+    override suspend fun setUseDynamicColor(enabled: Boolean) {
+        dynamicColor = enabled
     }
 
     fun storedEnvironmentId(profileId: String): Int? = environmentIds[profileId]

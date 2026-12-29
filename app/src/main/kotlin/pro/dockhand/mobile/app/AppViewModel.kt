@@ -41,7 +41,8 @@ data class AppUiState(
     val lastHealthStatus: String? = null,
     val dashboardRefreshRevision: Int = 0,
     val dashboardAutoRefresh: Boolean = true,
-    val showServerPickerInHeader: Boolean = true
+    val showServerPickerInHeader: Boolean = true,
+    val useDynamicColor: Boolean = false
 )
 
 class AppViewModel(
@@ -330,6 +331,15 @@ class AppViewModel(
         scope.launch { setShowServerPickerInHeader(enabled) }
     }
 
+    suspend fun setUseDynamicColor(enabled: Boolean) {
+        _state.update { it.copy(useDynamicColor = enabled) }
+        preferences.setUseDynamicColor(enabled)
+    }
+
+    fun setUseDynamicColorInScope(enabled: Boolean) {
+        scope.launch { setUseDynamicColor(enabled) }
+    }
+
     suspend fun cachedDashboardSnapshot(
         profileId: String?,
         environmentId: Int
@@ -471,6 +481,7 @@ class AppViewModel(
         val storedEnvironmentId = resolvedProfileId?.let { preferences.loadSelectedEnvironmentId(it) }
         val storedAutoRefresh = preferences.loadDashboardAutoRefresh()
         val storedShowServerPicker = preferences.loadShowServerPickerInHeader()
+        val storedUseDynamicColor = preferences.loadUseDynamicColor()
 
         _state.update {
             it.copy(
@@ -478,7 +489,8 @@ class AppViewModel(
                 selectedProfileId = resolvedProfileId,
                 selectedEnvironmentId = storedEnvironmentId,
                 dashboardAutoRefresh = storedAutoRefresh,
-                showServerPickerInHeader = storedShowServerPicker
+                showServerPickerInHeader = storedShowServerPicker,
+                useDynamicColor = storedUseDynamicColor
             )
         }
     }

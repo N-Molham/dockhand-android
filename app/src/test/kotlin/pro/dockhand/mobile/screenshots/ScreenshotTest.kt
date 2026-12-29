@@ -125,6 +125,7 @@ private class ScreenshotPreferences : PreferencesRepository {
     override val selectedProfileId: Flow<String?> = selected
     override val dashboardAutoRefresh: Flow<Boolean> = autoRefresh
     override val showServerPickerInHeader: Flow<Boolean> = MutableStateFlow(true)
+    override val useDynamicColor: Flow<Boolean> = MutableStateFlow(false)
     override suspend fun loadProfiles(): List<ServerProfile> = profiles.value
     override suspend fun saveProfiles(profiles: List<ServerProfile>) {
         this.profiles.value = profiles
@@ -149,6 +150,8 @@ private class ScreenshotPreferences : PreferencesRepository {
     }
     override suspend fun loadShowServerPickerInHeader(): Boolean = true
     override suspend fun setShowServerPickerInHeader(enabled: Boolean) = Unit
+    override suspend fun loadUseDynamicColor(): Boolean = false
+    override suspend fun setUseDynamicColor(enabled: Boolean) = Unit
     override suspend fun loadShellPreference(key: String): String? = null
     override suspend fun setShellPreference(key: String, value: String) = Unit
     override suspend fun loadCustomShellUsers(): List<String> = emptyList()

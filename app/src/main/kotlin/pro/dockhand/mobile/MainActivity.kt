@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import pro.dockhand.mobile.app.AppViewModel
 import pro.dockhand.mobile.data.DataStorePreferencesRepository
@@ -33,7 +35,8 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            DockhandTheme {
+            val state by appViewModel.state.collectAsState()
+            DockhandTheme(dynamicColor = state.useDynamicColor) {
                 DockhandApp(viewModel = appViewModel)
             }
         }
