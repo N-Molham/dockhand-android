@@ -4,7 +4,7 @@
 
 Every change that lands on `main` must keep code and docs in sync:
 
-1. Bump `version.properties` (`versionCode` +1; `versionName` per the policy in `README.md`). CI fails if a docs check disagrees with the version.
+1. Propose the version bump in `version.properties` (`versionCode` +1; `versionName` per the policy in `README.md`) and confirm the version with the maintainer before committing it. CI fails if a docs check disagrees with the version.
 2. Update `README.md` when you:
    - add/remove a feature (Features section),
    - change workflow inputs or release behavior,
